@@ -2,9 +2,15 @@
 
 > 设计依据：`tech-design.md` §13.1、§3.1–§3.5
 > 接口：`AudioEngine::new/start/stop`、`set_tts_active`；类型 `VoiceSegment`、`MixedFrame`、`Source`
+> 当前状态：未开始 — 之前有代码框架但因依赖问题（LLVM/MSVC）暂时移除，待环境就绪后重建
+
+## 环境前置条件
+- 安装 LLVM（提供 `libclang.dll` 给 bindgen 使用），或设置 `LIBCLANG_PATH` 环境变量
+- 确保 MSVC `link.exe` 在 PATH 中（通过 Developer Command Prompt 运行或手动配置）
+- 恢复 `Cargo.toml` 中的 `cpal`、`silero_vad`、`windows` 依赖
 
 ## 实现
-- [ ] 初始化 `audio` 模块文件结构（capture.rs / mixer.rs / vad.rs），在 `AppState` 中持有 `Arc<AudioEngine>`
+- [ ] 重建 `audio` 模块文件结构（capture.rs / mixer.rs / vad.rs），在 `AppState` 中持有 `Arc<AudioEngine>`
 - [ ] 实现 WASAPI Loopback 捕获系统声音，取得 `IAudioCaptureClient` PCM 包（capture.rs）
 - [ ] 实现 WASAPI 麦克风捕获（capture.rs）
 - [ ] 实现 f32 解码 + rubato 重采样到 16k mono（mixer.rs）

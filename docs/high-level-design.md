@@ -27,14 +27,16 @@
 |---|---|---|---|
 | `audio` | 采集系统声音+麦克风；重采样；**混音前分路 VAD** 打 self/other；混音；TTS 回声抑制；推送音频帧/语音段 | `start_capture()` / `stop_capture()` / 语音段回调 | `config` |
 | `whisper` | 本地语音识别，日语→日文；输出带说话人标签的 Segment(ja) | `transcribe(frame)` → `Segment` | `audio`, `config` |
-| `translate` | **实时翻译**（独立模块）：ja→zh 三层降级（云端 DeepSeek / 离线 NLLB-200 / 词库），含限流队列 | `translate(ja) -> zh` | `config` |
+| `translate` | **实时翻译**（独立模块）：ja→zh 三层降级（云端 DeepSeek / 离线 NLLB-200 / 词库），含限流队列 | `translate(ja) -> zh` | `config`, `model` |
 | `llm` | **手动 AI 分析**：基于上下文生成 3 方向回复例文；云端/本地 Ollama | `analyze(req) -> AnalysisResult` | `config` |
 | `tts` | 本地语音合成（WinRT），朗读日/中/例文；与 `audio` 协同回声抑制 | `speak(text, lang)` / `stop()` | `audio`, `config` |
-| `session` | 会话生命周期（开始/结束）；混音音频落盘 + **按会话 JSON** 持久化转写/标注/分析；回听与重分析入口 | `start_session()` / `stop_session()` / `replay()` / `reanalyze()` | `audio`, `whisper`, `translate`, `llm`, `config` |
+| `session` | 会话生命周期（开始/结束）；混音音频落盘 + **按会话 JSON** 持久化转写/标注/分析；回听与重分析入口；导出 | `start_session()` / `stop_session()` / `replay()` / `reanalyze()` / `export()` | `audio`, `whisper`, `translate`, `llm`, `config` |
+| `model` | 模型管理：Whisper + NLLB 模型的下载、校验、加载、切换、路径管理 | `download()` / `has_model()` / `model_path()` | `config` |
 | `config` | 读取/持久化配置（config.json）+ 密钥（keyring）；向各模块提供运行时设置 | `load()` / `save()` / `get_secret()` | — |
-| `app`（编排层） | 组合根：持有各模块实例、接线事件/命令、维护 Tauri `AppState` | Tauri `commands` + `events` | 全部 |
+| `app`（编排层） | 组合根：持有各模块实例、接线事件/命令、维护 Tauri `AppState`、上下文窗口计算、说话人映射 | Tauri `commands` + `events` | 全部 |
 
 > 注：`session` 模块在 `plan.md` 工程结构中原归在 `audio/` 下（录音存档），本概要将"录音 + 持久化 + 重分析"提升为独立模块以明确边界；`plan.md` 工程结构可相应更新。
+> 新增 `model` 模块：统一管理 Whisper 和 NLLB 模型的下载/校验/切换，原分散在各模块的模型逻辑收敛至此。
 
 ### 2.2 前端模块（概览）
 
@@ -259,6 +261,8 @@ classDiagram
     segmentId: string
     summary: string
     directions: AnalysisDirection[]
+    usedDirections: string[]
+    createdAt: number
   }
   class AnalysisDirection {
     title: string
@@ -283,15 +287,18 @@ classDiagram
 | 需求 | 主要负责模块 | 协作模块 |
 |---|---|---|
 | FR-01 音频采集 | `audio` | `config` |
-| FR-02 语音识别 | `whisper` | `audio` |
-| FR-03 翻译（实时+离线降级） | `translate` | `config`, `app` |
-| FR-04 分段显示/说话人 | 前端 `SegmentCard`/`SpeakerLegend` | `session`（持久化）, `whisper`（标签） |
+| FR-02 语音识别 | `whisper` | `audio`, `model` |
+| FR-03 翻译（实时+离线降级） | `translate` | `config`, `app`, `model` |
+| FR-04 分段显示/说话人 | 前端 `SegmentCard`/`SpeakerLegend` | `session`（持久化）, `whisper`（标签）, `app`（映射） |
 | FR-05 AI 分析（3 方向+上下文） | `llm` | `app`（上下文窗口）, `config` |
-| FR-06 大模型服务 | `llm`, `translate`, `config` | `app` |
+| FR-06 大模型服务 | `llm`, `translate`, `config` | `app`, `model` |
 | FR-07 语音播报 | `tts` | `audio`（回声抑制） |
 | FR-08 输出与导出 | 前端 + `session` | `app` |
 | FR-09 触发与处理模式 | `app`（编排） | 全部 |
 | FR-10 会议录音存档 | `session` | `audio`, `whisper`, `translate`, `llm` |
+| FR-11 隐私与安全 | `config` + 前端 | `session`（数据清理）, 全部（日志脱敏） |
+| FR-12 首启引导 | 前端 + `model` + `config` | `tts`（检测） |
+| FR-13 窗口与状态 | 前端 + `config` | `app`（托盘） |
 
 ---
 

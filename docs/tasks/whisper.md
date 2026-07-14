@@ -2,8 +2,15 @@
 
 > 设计依据：`tech-design.md` §13.2、§4
 > 接口：`WhisperWorker::new/transcribe` → `Segment`
+> 当前状态：未开始 — 之前有代码框架但因依赖问题（LLVM/libclang）暂时移除，待环境就绪后重建
+
+## 环境前置条件
+- 安装 LLVM（提供 `libclang.dll` 给 `whisper-rs` 的 bindgen 使用），或设置 `LIBCLANG_PATH` 环境变量
+- 恢复 `Cargo.toml` 中的 `whisper-rs` 依赖
+- 下载 Whisper 日语模型（如 `ggml-small.bin`）放入模型目录
 
 ## 实现
+- [ ] 重建 `whisper` 模块文件结构（engine.rs），恢复 `WhisperEngine` 结构
 - [ ] 集成 `whisper-rs` 依赖并加载 ggml 模型（默认 medium，可切 small/base）（engine.rs）
 - [ ] 实现 `transcribe`：整段 16k mono 解码，`language=ja`、关自动检测（engine.rs）
 - [ ] 实现 `source → speakerId` 映射（Mic→`self`，System→`other`）（engine.rs）

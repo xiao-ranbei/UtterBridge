@@ -105,18 +105,91 @@
     "startTime": "2026-07-14T10:00:00",
     "endTime": "2026-07-14T10:30:00",
     "speakers": [
-      { "id": "self", "label": "自己", "color": "#3FC77A", "isSelf": true, "name": "自己" }
+      { "id": "self", "label": "自己", "color": "#3FC77A", "isSelf": true, "name": "自己" },
+      { "id": "other-1", "label": "对方-A", "color": "#4C8DFF", "isSelf": false, "name": "田中" }
     ],
     "segments": [
-      { "id": "seg-1", "speakerId": "other", "ja": "お疲れ様です", "zh": "辛苦了", "startMs": 0, "endMs": 3200,
-        "analysis": [ { "segmentId": "seg-1", "summary": "对方在问候", "directions": [ { "title": "礼貌确认", "replyZh": "辛苦了", "replyJa": "お疲れ様です" } ] } ] }
+      {
+        "id": "seg-1", "speakerId": "other-1",
+        "ja": "お疲れ様です。今日の議題を始めましょう。",
+        "zh": "辛苦了。我们开始今天的议题吧。",
+        "startMs": 0, "endMs": 3200,
+        "analysis": [
+          {
+            "segmentId": "seg-1",
+            "summary": "对方在问候并提议开始会议",
+            "directions": [
+              { "title": "礼貌确认", "replyZh": "好的，辛苦了。", "replyJa": "はい、お疲れ様です。" },
+              { "title": "主动提问", "replyZh": "好的，今天主要讨论什么内容？", "replyJa": "はい、今日の主な議題は何でしょうか？" },
+              { "title": "委婉推脱", "replyZh": "稍等一下，我这边还有点准备工作。", "replyJa": "少々お待ちください、準備が少し残っています。" }
+            ],
+            "usedDirections": ["礼貌确认"]
+          }
+        ]
+      }
     ]
   }
   ```
+  > **说明**：`speakers` 数组存**本次会话中出现过的说话人快照**（含用户重命名后的 `name`），用于导出与回听时的独立展示；全局说话人映射仍存 `config.json`，跨会话生效。会话加载时，全局映射优先于会话快照。
 - **生命周期**：`start_session` → 建目录 / 开写；`stop_session` → 收尾写 JSON；**会话与窗口解耦**（关窗/最小化不结束，退出或「停止」才结束）。
 - **默认留存**：**30 天**，按策略自动清理（设置可改）。
 - **回听与重分析**：`replay()` 载入音频 + JSON；`reanalyze()` 可**独立**重跑 whisper（重新识别）/ translate（重翻译）/ llm（重分析），结果覆盖写回 `session.json`。
 - **导出**：从 `session.json` 生成 txt / markdown（字段顺序见 需求 FR-08）。
+  - **Markdown 格式示例**：
+    ```markdown
+    # 会话记录 - sess-20260714-001
+    
+    - 开始时间：2026-07-14 10:00:00
+    - 结束时间：2026-07-14 10:30:00
+    - 说话人：自己、田中
+    
+    ---
+    
+    ## [00:00:00] 田中
+    
+    **日文**：お疲れ様です。今日の議題を始めましょう。
+    
+    **中文**：辛苦了。我们开始今天的议题吧。
+    
+    **AI 理解**：对方在问候并提议开始会议
+    
+    **回复例文**：
+    - 礼貌确认：好的，辛苦了。 / はい、お疲れ様です。（已用）
+    - 主动提问：好的，今天主要讨论什么内容？ / はい、今日の主な議題は何でしょうか？
+    - 委婉推脱：稍等一下，我这边还有点准备工作。 / 少々お待ちください、準備が少し残っています。
+    
+    ---
+    
+    ## [00:00:05] 自己
+    
+    **日文**：はい、お願いします。
+    
+    **中文**：好的，麻烦了。
+    ```
+  - **TXT 格式示例**：
+    ```
+    === 会话记录 - sess-20260714-001 ===
+    开始时间：2026-07-14 10:00:00
+    结束时间：2026-07-14 10:30:00
+    说话人：自己、田中
+    ========================================
+    
+    [00:00:00] 田中
+    日文：お疲れ様です。今日の議題を始めましょう。
+    中文：辛苦了。我们开始今天的议题吧。
+    ---
+    AI 理解：对方在问候并提议开始会议
+    回复例文：
+      [礼貌确认] 好的，辛苦了。 / はい、お疲れ様です。（已用）
+      [主动提问] 好的，今天主要讨论什么内容？ / はい、今日の主な議題は何でしょうか？
+      [委婉推脱] 稍等一下，我这边还有点准备工作。 / 少々お待ちください、準備が少し残っています。
+    
+    ----------------------------------------
+    
+    [00:00:05] 自己
+    日文：はい、お願いします。
+    中文：好的，麻烦了。
+    ```
 - **说话人映射**：`name → 真实姓名` 存全局配置（跨会话生效）；会话内 Segment 仅引用 `speakerId`。
 
 ---
@@ -204,11 +277,13 @@ type SegmentAnalysis = {
   segmentId: string;               // 对应被分析的 target 段
   summary: string;
   directions: AnalysisDirection[]; // 3 个不同方向
+  usedDirections?: string[];       // 已标记为"已用"的方向 title 列表
+  createdAt: number;               // 分析时间戳（ms）
 };
 type Segment = {
   id: string; speakerId: string;
   ja: string; zh: string;             // 实时翻译，识别后即填
-  analysis?: SegmentAnalysis[];       // 该段历次分析结果（可多次）
+  analysis?: SegmentAnalysis[];       // 该段历次分析结果（可多次；UI 默认显示最新一次）
   startMs: number; endMs: number;
 };
 type AnalysisRequest = {
@@ -217,6 +292,12 @@ type AnalysisRequest = {
 };
 type AnalysisResult = {
   results: SegmentAnalysis[];  // 每个 target 段一段
+};
+
+// 上下文窗口配置
+type ContextWindow = {
+  maxSegments: number;   // 最多取几段（默认 6）
+  maxSeconds: number;    // 最多取几秒内（默认 120 = 2 分钟）
 };
 ```
 
@@ -287,16 +368,146 @@ type AnalysisResult = {
 
 | 项 | 说明 / 决策建议 |
 |---|---|
-| Whisper 实时性 | 若 medium 卡顿，默认降 small；VAD 切短段 |
+| Whisper 实时性 | 若 medium 卡顿，默认降 small；VAD 切短段；必要时切换 whisper.cpp 流式模式 |
 | diarization 重量 | P3 前用人工标注拆分过渡；自动分离评估 sidecar 方案 |
 | WinRT TTS 播放 | 需验证 MediaPlayer 在 Tauri 窗口下的音频路由 |
 | loopback 兼容性 | 提供设备选择 + 虚拟音频设备文档兜底 |
 | LLM 供应商 | 默认建议 OpenAI 兼容（DeepSeek）；以用户密钥为准 |
 | NLLB 离线翻译 | 质量/延迟需实测（日语→中文专有名词、长句）；必要时换更大蒸馏版或 1.2B |
 | 实时翻译成本 | 每段一次云端调用，会议中调用量大；用轻量翻译模型/限流退避，或提供"仅手动翻译"开关 |
-| TTS 回声抑制 | 环路静音/标记丢弃可能误伤自己说话段，需实测校准 |
+| TTS 回声抑制 | 标记时段 + VAD 阶段跳过，TTS 结束后延时 200ms 恢复 |
 | 窄条可读性 | 140px 下中文 11px 偏小，需高 DPI 适配与字号/对照密度权衡 |
 | 首启体验 | 需同时下载 Whisper + NLLB 两个大模型，引导流程与体积/等待需打磨 |
+
+---
+
+## 12.5 日志系统（新增）
+
+### 12.5.1 方案选型
+- **后端（Rust）**：`tracing` + `tracing-subscriber`，支持分层日志与 span
+- **前端（TS）**：控制台输出 + Tauri `event` 转发到后端写文件
+- **日志文件**：`{appConfigDir}/logs/utterbridge.log`，按日期滚动（保留 7 天）
+
+### 12.5.2 日志级别
+| 级别 | 用途 | 示例 |
+|---|---|---|
+| `error` | 影响功能的错误 | 采集失败、模型加载失败、API 调用超时 |
+| `warn` | 异常但可自动恢复 | 翻译降级到 NLLB、设备重连、重试 |
+| `info` | 关键状态变更 | 会话开始/结束、模型加载完成、配置变更 |
+| `debug` | 开发调试信息 | 段边界、VAD 状态、API 请求参数 |
+| `trace` | 高频详细数据 | 音频帧级、逐 token 流式输出 |
+
+### 12.5.3 默认级别
+- 发布版：`info`（文件）+ `warn`（控制台）
+- 开发版：`debug`（文件 + 控制台）
+- 设置中可切换日志级别，重启生效
+
+### 12.5.4 隐私保护
+- 日志中**不记录**：API Key、完整转写文本、翻译结果、AI 分析内容
+- 日志中**可记录**：段 ID、时长、说话人 ID、错误码、模型名称、耗时指标
+
+---
+
+## 12.6 性能度量与埋点（新增）
+
+### 12.6.1 核心指标
+| 指标 | 定义 | 目标 | 度量方式 |
+|---|---|---|---|
+| 识别延迟 | 语音段结束 → 日文首字 emit | < 2s | `whisper` 模块埋点 |
+| 翻译延迟 | segment(ja) emit → segment(zh) emit | < 3s（云端）/ < 1s（NLLB） | `translate` 模块埋点 |
+| AI 分析延迟 | invoke analyze → analysis emit | < 5s（云端） | `llm` 模块埋点 |
+| 端到端延迟 | 语音结束 → 中文译文显示 | < 5s | 端到端埋点 |
+| 内存占用 | 峰值工作集 | < 3GB（medium + NLLB） | 系统监控 |
+| CPU 占用 | 采集+识别平均 | < 20%（4 核） | 系统监控 |
+| UI 帧率 | 悬浮窗刷新 | ≥ 60fps | 前端埋点 |
+
+### 12.6.2 度量方式
+- 后端：在关键路径记录 `tracing::info_span!`，输出耗时
+- 前端：`performance.mark()` 记录关键事件
+- 日志中可过滤 `[metric]` 前缀查看性能数据
+- 不做遥测/上传，仅本地日志用于问题排查
+
+---
+
+## 12.7 安全与隐私设计（新增）
+
+### 12.7.1 数据处理原则
+- **音频不出本机**：所有录音、原始音频仅本地存储与处理
+- **文本按需上传**：仅在用户触发 AI 分析或云端翻译时，将对应文本发送到 LLM API
+- **密钥加密存储**：API Key 经 Windows 凭据管理器（keyring）存储，不落明文文件
+
+### 12.7.2 数据生命周期
+| 数据 | 存储位置 | 默认留存 | 清理方式 |
+|---|---|---|---|
+| 录音音频 | `sessions/<id>/audio.wav` | 30 天 | 按 `retention_days` 自动清理 |
+| 转写/分析 | `sessions/<id>/session.json` | 30 天 | 同录音一起清理 |
+| 配置文件 | `config.json` | 永久 | 用户手动重置 |
+| API Key | Windows 凭据管理器 | 永久 | 用户手动删除 |
+| 日志文件 | `logs/*.log` | 7 天 | 按日期滚动删除 |
+| 说话人映射 | `config.json`（全局） | 永久 | 用户手动重置 |
+
+### 12.7.3 首次使用隐私提示
+- 首次启动时显示隐私声明弹窗，告知：
+  - 麦克风音频仅本地存储，不上传
+  - AI 分析时会将对话文本发送至所选 LLM 服务商
+  - 用户可随时关闭录制、删除历史
+- 用户需点击"同意并继续"才能使用
+- 设置中可随时查看隐私声明
+
+### 12.7.4 麦克风权限
+- Windows 系统麦克风权限由系统管理
+- 应用启动时检测麦克风权限，缺失则提示引导设置
+- 不使用麦克风时（如仅听会模式）可在设置关闭麦克风采集
+
+---
+
+## 12.8 国际化（i18n）实现方案（新增）
+
+### 12.8.1 方案选型
+- **前端**：`react-i18next` + `i18next`，字典按语言拆分
+- **后端**：错误消息统一返回错误码 + 占位参数，由前端按语言映射为用户可读文案
+- **语言文件位置**：`src/i18n/locales/{zh,ja,en}.json`
+
+### 12.8.2 语言判定优先级
+1. 用户在设置中手动选择的语言（最高优先级，持久化）
+2. 系统区域语言（Windows `GetUserDefaultLocaleName`）
+3. 默认：中文（`zh-CN`）
+
+### 12.8.3 翻译范围
+| 内容 | 是否 i18n | 说明 |
+|---|---|---|
+| UI 界面文案 | ✅ | 按钮、菜单、设置项、提示 |
+| 错误提示 | ✅ | 前端按错误码映射 |
+| 提示词模板 | ✅ | 三套内置模板，用户自定义的保留原语言 |
+| 转写结果（日文） | ❌ | 原文不变 |
+| 翻译结果（中文） | ❌ | 译文不变 |
+| 说话人名称 | ❌ | 用户命名，不翻译 |
+
+### 12.8.4 新增语言流程
+- 在 `locales/` 新增语言 JSON 文件
+- 在语言切换下拉中增加选项
+- 内置提示词模板提供对应语言版本
+
+---
+
+## 12.9 可测试性设计（新增）
+
+### 12.9.1 后端测试策略
+- **单元测试**：各模块纯函数与状态机（VAD 状态机、混音数学、上下文窗口、降级链、导出格式）
+- **集成测试**：模块间对接（audio → whisper → translate 链路、session 读写）
+- **mock 接口**：
+  - `Translator` trait 可 mock，测试降级链
+  - `Analyzer` trait 可 mock，测试 LLM 调用逻辑
+  - `AudioSource` trait 可 mock，测试采集流程
+- **测试数据**：短日语音频片段、假 segment 数据、假 LLM 响应 JSON
+
+### 12.9.2 前端测试策略
+- **单元测试**：Zustand store reducer、工具函数、i18n 切换
+- **组件测试**：SegmentCard、AnalysisPanel 等核心组件的渲染与交互
+- **E2E**：P3 后考虑 Playwright + Tauri e2e
+
+### 12.9.3 手动测试清单
+- 见 `plan.md` 各阶段"验证与演示脚本"
 
 ---
 
@@ -426,12 +637,44 @@ type AnalysisResult = {
 - **持有**：`AudioEngine`、`WhisperWorker`、`TranslateService`、`Analyzer`、`TtsEngine`、`SessionManager`、`AppConfig`、说话人映射表、段落缓冲（用于上下文窗口）。
 - **命令→路由**
   - `start_session` → `audio.start` + `session.start`
-  - `analyze({ids})` → 取上下文窗口（最近 6 段 ∩ 2 分钟）→ 组 `AnalysisRequest` → `llm.analyze` → emit `analysis` + `session.append_analysis`
+  - `analyze({ids})` → 取上下文窗口 → 组 `AnalysisRequest` → `llm.analyze` → emit `analysis` + `session.append_analysis`
   - `speak`/`stop_speak` → `tts`
   - `rename_speaker`/`split_speaker` → 更新映射 → emit `speaker_update` + 持久化
   - `export` → `session.export`
+  - `mark_direction_used({ segment_id, analysis_index, direction_title })` → 更新 `usedDirections` → 持久化 + emit
 - **事件→前端**：whisper 产出 `Segment` → emit `segment`（ja）→ `translate` 完成后 emit 更新（zh）+ `status.translationMode`；`analysis`；`speaker_update`。
-- **上下文窗口**：维护最近段落环形缓冲，按 `context.window_segments` / `context.window_ms` 取交集。
+
+#### 上下文窗口精确逻辑
+- **维护**：`SegmentRing` 环形缓冲，保留最近 N 段（N = `maxSegments * 3`，足够覆盖窗口）。
+- **单段分析（选中 1 段）**：以选中段为终点，向前取同时满足以下两个条件的段作为 context：
+  1. 距离选中段不超过 `maxSegments` 段（不含选中段自身）
+  2. 时间上在 `maxSeconds` 秒以内
+  - 即：取两者交集——既在段数上限内，又在时间窗口内
+- **多段分析（选中多段）**（Q7 已决议）：
+  - 以**最早的选中段**为锚点，取其之前的窗口段作为公共 context
+  - 若选中段不连续（中间有未选中的段），取各选中段之前窗口的并集
+  - target = 所有选中段
+- **超 token 截断**：若 context + target 总 token 超模型上限，按时间从远到近丢弃 context 段，直到满足上限。
+
+#### 说话人拆分交互逻辑（Q1 已决议）
+- **拆分入口**：SpeakerLegend 中，非 `self` 的说话人右键 → "拆分为多人"
+- **拆分流程**：
+  1. 用户输入拆分数 N（默认 2，范围 2~9）
+  2. 系统生成 N 个子说话人：`{原label}-A`、`{原label}-B` … 颜色循环分配
+  3. 图例中设"当前发言人"选择器（下拉/单选），默认选中第一个子说话人
+  4. **后续新段落**自动归属到"当前发言人"
+  5. **历史段落**：用户可右键某段 → "改派到…" → 选择子说话人
+  6. 被拆分的原说话人从图例中移除，其历史段暂归第一个子说话人，用户可后续调整
+- **持久化**：子说话人 ID（`other-1`、`other-2` …）与用户重命名的 name 存全局配置，跨会话生效
+
+#### 手动翻译模式（`manual_only`）
+- 当 `translate.manual_only = true` 时：
+  - 实时自动翻译关闭，segment 事件只含 `ja`，`zh` 为空
+  - 段卡片上显示"翻译"按钮（替代自动显示的译文）
+  - 用户点击"翻译"按钮 → invoke `translate_segment({ id })` → 后端翻译 → 更新 segment.zh
+  - 批量翻译：多选后右键 → "翻译选中段"
+  - 三级降级仍生效（云端 → NLLB → 词库）
+- 默认 `manual_only = false`（实时自动翻译）
 
 ### 13.9 前端模块（React）详细设计
 - **状态层 `store/`（Zustand）**
@@ -499,9 +742,114 @@ enum AppError {
 - **前端映射**：`Audio`/`Whisper` → 红条提示并建议检查设备/模型；`Translate` → 降级提示（已自动退词库）；`Analyze` → 重试/切本地 Ollama 提示；`Tts` → 语音包安装引导 toast；`Config`/`Keyring` → 设置页报错。
 - 各模块内部先 `map_err` 到 `AppError`，不在前端暴露底层 crate 错误。
 
+### 13.13 `model` — 模型管理（新增）
+- **文件**：`model/manager.rs`
+- **职责**：Whisper + NLLB 模型的下载、校验、加载、切换、路径管理
+- **支持的模型**：
+  - Whisper：`base` / `small` / `medium`（默认）
+  - NLLB：`nllb-200-distilled-600M-int8`（默认）
+- **接口**
+  ```rust
+  impl ModelManager {
+    fn new(models_dir: PathBuf) -> Self;
+    // 检查模型是否存在
+    fn has_whisper(&self, size: &str) -> bool;
+    fn has_nllb(&self) -> bool;
+    // 下载模型（后台 + 进度回调 + hash 校验）
+    async fn download_whisper(&self, size: &str, progress: impl Fn(u64, u64)) -> Result<()>;
+    async fn download_nllb(&self, progress: impl Fn(u64, u64)) -> Result<()>;
+    // 获取模型路径
+    fn whisper_path(&self, size: &str) -> PathBuf;
+    fn nllb_path(&self) -> PathBuf;
+    // 模型元信息（大小、hash、下载地址）
+    fn whisper_meta(size: &str) -> ModelMeta;
+    fn nllb_meta() -> ModelMeta;
+  }
+  struct ModelMeta { name: String, size_bytes: u64, sha256: String, download_url: String }
+  ```
+- **下载策略**：
+  - 使用 `reqwest` 流式下载，支持断点续传（HTTP Range）
+  - 下载完成后 SHA256 校验，失败自动重试（最多 3 次）
+  - 下载进度通过事件 `model_progress` 推前端
+  - 模型存储路径：`{appConfigDir}/models/`
+- **默认模型来源**：
+  - Whisper：从 huggingface / whisper.cpp 官方 release 下载
+  - NLLB：从预配置的 CDN / huggingface 下载（int8 ONNX 版本）
+- **降级**：Whisper 模型缺失时启动引导下载；NLLB 缺失时翻译自动降级为词库。
+
+### 13.14 窗口状态持久化（新增）
+- **持久化内容**（存 `config.json` 的 `ui.window` 节）：
+  ```json
+  "window": {
+    "x": 100, "y": 100,        // 窗口位置
+    "width": 140, "height": 900, // 窗口尺寸
+    "dock": "right",            // 吸附边缘：left / right / none
+    "collapsed": false,         // 是否收为细条
+    "alwaysOnTop": true,        // 是否置顶
+    "expanded": false           // 是否展开为主窗
+  }
+  ```
+- **恢复时机**：应用启动时恢复上一次的位置、尺寸、吸附状态
+- **保存时机**：窗口移动、缩放、吸附状态变化时防抖保存（300ms）
+- **重置**：设置中提供"恢复默认窗口位置"按钮
+
+### 13.15 词库（Glossary）格式（新增）
+- **位置**：`{appConfigDir}/glossary.json`
+- **格式**：
+  ```json
+  [
+    { "ja": "UtterBridge", "zh": "UtterBridge", "note": "产品名，不翻译" },
+    { "ja": "議事録", "zh": "会议纪要", "note": "商务用语" }
+  ]
+  ```
+- **用途**：
+  1. NLLB 离线翻译的术语注入（前处理替换 + 后处理还原）
+  2. 翻译完全失败时的单词/短语级查词兜底
+  3. 用户可在设置中编辑、导入/导出
+- **内置词库**：P0 内置约 100 条常用商务日语词汇；用户可自行扩充
+
 ---
 
-## 14. 下一步（编码起点）
+## 14. 首启引导流程（新增）
+
+> 首次启动时的渐进式引导，非阻塞，允许跳过。
+
+### 14.1 引导步骤
+1. **欢迎页 + 隐私声明**（必看，需点击同意）
+   - 介绍 UtterBridge 是什么
+   - 隐私声明（见 §12.7.3）
+   - "同意并继续"按钮
+2. **基础设置（可选）**
+   - UI 语言选择（中/日/英，默认跟随系统）
+   - 主题选择（跟随系统/浅色/深色）
+   - "下一步" / "跳过"
+3. **模型下载（可选）**
+   - 显示 Whisper 模型列表（推荐 medium，可选 small/base）
+   - 显示 NLLB 翻译模型（推荐下载，说明离线翻译需要）
+   - 后台下载 + 进度条 + 可跳过
+   - 跳过则提示"部分功能需要模型，可后续在设置中下载"
+4. **LLM 设置（可选）**
+   - API Base URL（默认 DeepSeek）
+   - API Key 输入框
+   - 模型名（默认 `deepseek-chat`）
+   - 测试连接按钮
+   - "跳过"则使用纯离线模式（仅 Whisper + 词库翻译）
+5. **TTS 检测（可选）**
+   - 自动检测系统可用日/中语音包
+   - 缺失则引导安装（链接到 Windows 设置）
+   - "下一步" / "跳过"
+6. **完成页**
+   - "开始使用"按钮
+   - 提示快捷键 `Ctrl+Shift+S`
+
+### 14.2 引导状态
+- 引导进度保存在 `config.json` 的 `onboarding.completed: boolean`
+- 未完成引导时，下次启动从未完成的步骤继续
+- 设置中可随时重新运行引导
+
+---
+
+## 15. 下一步（编码起点）
 
 1. `cargo new` + `tauri init`，落地 §9 窗口配置与毛玻璃壳。
 2. 先打通 **MicCapture + Whisper** 的最小链路（控制台打印识别文本）。
