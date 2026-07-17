@@ -1,10 +1,12 @@
 import { create } from 'zustand';
+import type { TranslateMode } from '../tauri/commands';
 
 export interface Segment {
   id: string;
   speakerId: string;
   ja: string;
   zh: string;
+  translateMode?: TranslateMode;
   startMs: number;
   endMs: number;
   analysis?: SegmentAnalysis[];
@@ -29,6 +31,7 @@ interface SegmentsState {
   selectedIds: string[];
   addSegment: (segment: Segment) => void;
   updateSegmentZh: (id: string, zh: string) => void;
+  updateSegmentTranslation: (id: string, zh: string, mode: TranslateMode) => void;
   appendAnalysis: (id: string, analysis: SegmentAnalysis) => void;
   markDirectionUsed: (segmentId: string, directionTitle: string) => void;
   toggleSelect: (id: string) => void;
@@ -44,6 +47,11 @@ export const useSegments = create<SegmentsState>((set) => ({
   updateSegmentZh: (id, zh) => set((state) => ({
     segments: state.segments.map((seg) =>
       seg.id === id ? { ...seg, zh } : seg
+    ),
+  })),
+  updateSegmentTranslation: (id, zh, mode) => set((state) => ({
+    segments: state.segments.map((seg) =>
+      seg.id === id ? { ...seg, zh, translateMode: mode } : seg
     ),
   })),
   appendAnalysis: (id, analysis) => set((state) => ({

@@ -1,5 +1,7 @@
 import { listen } from '@tauri-apps/api/event';
+import type { UnlistenFn } from '@tauri-apps/api/event';
 import type { Segment } from '../store/useSegments';
+import type { TranslationUpdate, AnalysisEvent } from './commands';
 
 interface BackendSegment {
   id: string;
@@ -11,8 +13,8 @@ interface BackendSegment {
   status: string;
 }
 
-export function onSegment(callback: (segment: Segment) => void): void {
-  listen<BackendSegment>('segment', (event) => {
+export function onSegment(callback: (segment: Segment) => void): Promise<UnlistenFn> {
+  return listen<BackendSegment>('segment', (event) => {
     const payload = event.payload;
     const segment: Segment = {
       id: payload.id,
@@ -26,20 +28,35 @@ export function onSegment(callback: (segment: Segment) => void): void {
   });
 }
 
-export function onAnalysis(callback: (analysis: unknown) => void): void {
-  listen('analysis', (event) => {
+export function onSegmentTranslation(callback: (update: TranslationUpdate) => void): Promise<UnlistenFn> {
+  return listen<TranslationUpdate>('segment_translation', (event) => {
     callback(event.payload);
   });
 }
 
-export function onStatus(callback: (status: string) => void): void {
-  listen<string>('status', (event) => {
+export function onAnalysis(callback: (event: AnalysisEvent) => void): Promise<UnlistenFn> {
+  return listen<AnalysisEvent>('analysis', (event) => {
     callback(event.payload);
   });
 }
 
-export function onSpeakerUpdate(callback: (speaker: unknown) => void): void {
-  listen('speaker_update', (event) => {
+export function onStatus(callback: (status: string) => void): Promise<UnlistenFn> {
+  return listen<string>('status', (event) => {
     callback(event.payload);
+  });
+}
+
+export function onSpeakerUpdate(callback: (speaker: unknown) => void): Promise<UnlistenFn> {
+  return listen('speaker_update', (event) => {
+    callback(event.payload);
+  });
+}
+
+/**
+ * 托盘"开始/停止录制"菜单项被点击时触发，前端据此调用 start/stop_session 命令
+ */
+export function onTrayToggleRecording(callback: () => void): Promise<UnlistenFn> {
+  return listen('tray-toggle-recording', () => {
+    callback();
   });
 }

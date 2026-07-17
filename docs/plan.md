@@ -110,19 +110,21 @@ UtterBridge/
 - [x] **项目编译运行成功**（`npm run tauri dev` 通过）
 
 #### 待完成
-- [ ] Rust：WASAPI loopback 捕获系统声音（验证能拿到 PCM）
-- [ ] Rust：麦克风捕获（WASAPI/CPAL），与系统声音混音到 16k 单声道
-- [ ] 集成 `whisper-rs`，加载日语模型（先用 `small` 验证）
-- [ ] 集成 Silero VAD，按语音活动切段（**系统声音/麦克风两路分别 VAD**，混音前按音源打 self/other）
-- [ ] 语音段送入 Whisper → 日文文本 → 通过 Tauri event 推前端
+- [ ] Rust：WASAPI loopback 捕获系统声音（验证真实音频，代码已就位）
+- [ ] Rust：麦克风捕获验证（代码已就位，待硬件验证）
+- [ ] 端到端验证：音频采集 → VAD → Whisper 识别 → 前端显示
 - [ ] 前端：悬浮窗 + 分段卡片流（先只显示日文）
 - [ ] 开始/停止控制、错误提示
 - [ ] **首启引导完善**：隐私声明弹窗（必须同意）
 
 #### 当前阻塞项
-- **LLVM/libclang 缺失**：`whisper-rs` 的 bindgen 需要 `libclang.dll`，需安装 LLVM 或设置 `LIBCLANG_PATH`
-- **WebView2 资源占用**：开发环境中 WebView2 启动失败（错误 0x800700AA），需重启系统或清理缓存
-- **方案**：cpal 音频捕获已恢复，使用模拟音频生成进行核心流程验证，待 LLVM 就绪后集成 whisper-rs
+- **WebView2 资源占用**：运行时 WebView2 报 0x800700AA（请求的资源在使用中），可能由其他应用（如 Trae IDE）占用 WebView2 运行时导致。关闭其他 WebView2 应用后可正常运行。
+- **NSIS 打包**：`npm run tauri build` 的最后一步需要从 GitHub 下载 NSIS 打包工具，网络超时。不影响应用运行，exe 已生成。
+- **环境已就绪**：LLVM x64 + cmake + whisper-rs 0.16 + ggml-tiny.bin 模型全部就位，Whisper 模型加载验证通过
+  - whisper-rs 真实实现已完成（模型加载 + 转写 + 重采样）
+  - 模型自动加载 + load_whisper_model/get_whisper_status 命令已注册
+  - release 构建已通过，utterbridge.exe 已生成
+  - 代码零警告编译通过
 
 **完成标准**：开会时能实时看到对方+自己的日文字幕；首次启动显示隐私声明。
 

@@ -3,22 +3,27 @@ import { FloatingWindow } from './components/FloatingWindow';
 import { Onboarding } from './components/Onboarding';
 import { useSegments } from './store/useSegments';
 import { useStatus } from './store/useStatus';
-import { onSegment, onStatus } from './tauri/events';
-import { getConfig, saveConfig } from './tauri/commands';
+import { onSegment, onSegmentTranslation, onStatus, onTrayToggleRecording } from './tauri/events';
+import { getConfig, saveConfig, startSession, stopSession, isRecording as fetchIsRecording } from './tauri/commands';
 import { getWindowPosition, getWindowSize, setWindowPosition, setWindowSize, setAlwaysOnTop } from './tauri/window';
+import { useEdgeDock } from './hooks/useEdgeDock';
 import type { AppConfig } from './types/config';
 
 function App() {
   const [showOnboarding, setShowOnboarding] = useState(true);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { addSegment } = useSegments();
+  const { addSegment, updateSegmentTranslation } = useSegments();
   const { setRecording, updateRecordingTime } = useStatus();
+  // 贴边隐藏 hook（依赖配置中的窗口宽度，配置未加载时使用 320 兜底）
+  const { docked, collapsed, hoverExpanded, undock } = useEdgeDock(config?.window.width ?? 320);
 
   const restoreWindowState = useCallback(async (cfg: AppConfig) => {
     try {
       await setWindowPosition(cfg.window.x, cfg.window.y);
-      await setWindowSize(cfg.window.width, cfg.window.height);
+      // 收起态下窗口实际宽度为 16px，配置中保存的是原始宽度
+      const restoreWidth = cfg.window.collapsed ? 16 : cfg.window.width;
+      await setWindowSize(restoreWidth, cfg.window.height);
       await setAlwaysOnTop(cfg.window.alwaysOnTop);
     } catch (e) {
       console.warn('Failed to restore window state:', e);
@@ -29,14 +34,18 @@ function App() {
     if (!config) return;
     try {
       const [pos, size] = await Promise.all([getWindowPosition(), getWindowSize()]);
-      const newConfig = {
+      const newConfig: AppConfig = {
         ...config,
         window: {
           ...config.window,
           x: pos.x,
           y: pos.y,
-          width: size.width,
+          // 收起态下窗口宽度为 16px，需保存原始宽度，恢复时还原
+          width: collapsed ? config.window.width : size.width,
           height: size.height,
+          dock: docked,
+          collapsed,
+          expanded: hoverExpanded,
         },
       };
       await saveConfig(newConfig);
@@ -44,7 +53,7 @@ function App() {
     } catch (e) {
       console.warn('Failed to save window state:', e);
     }
-  }, [config]);
+  }, [config, docked, collapsed, hoverExpanded]);
 
   useEffect(() => {
     const loadConfig = async () => {
@@ -55,7 +64,6 @@ function App() {
         await restoreWindowState(loadedConfig);
       } catch (e) {
         console.error('Failed to load config:', e);
-        setConfig(AppConfig.default ? AppConfig.default() : null);
       }
     };
     loadConfig();
@@ -66,16 +74,33 @@ function App() {
       addSegment(segment);
     });
 
+    onSegmentTranslation((update) => {
+      updateSegmentTranslation(update.id, update.zh, update.mode);
+    });
+
     onStatus((status) => {
       setRecording(status === 'recording');
+    });
+
+    // 托盘"开始/停止录制"菜单项：查询后端真实状态后切换
+    const unlistenTrayPromise = onTrayToggleRecording(async () => {
+      const recording = await fetchIsRecording();
+      if (recording) {
+        await stopSession();
+      } else {
+        await startSession();
+      }
     });
 
     const interval = setInterval(() => {
       updateRecordingTime(Date.now());
     }, 1000);
 
-    return () => clearInterval(interval);
-  }, [addSegment, updateRecordingTime, setRecording]);
+    return () => {
+      clearInterval(interval);
+      unlistenTrayPromise.then((fn) => fn());
+    };
+  }, [addSegment, updateSegmentTranslation, updateRecordingTime, setRecording]);
 
   useEffect(() => {
     const handleBeforeUnload = async () => {
@@ -102,6 +127,26 @@ function App() {
     };
   }, [saveWindowState]);
 
+  // 吸附/收起状态变化时即时持久化（避免异常退出丢失状态）
+  useEffect(() => {
+    if (!config) return;
+    // 仅在状态真正变化时保存（首次 mount 跳过）
+    const newConfig: AppConfig = {
+      ...config,
+      window: {
+        ...config.window,
+        dock: docked,
+        collapsed,
+        expanded: hoverExpanded,
+      },
+    };
+    saveConfig(newConfig).catch((e) =>
+      console.warn('Failed to persist dock state:', e),
+    );
+    // 不更新 config state，避免与 saveWindowState 互相干扰
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docked, collapsed]);
+
   const handleOnboardingComplete = async () => {
     if (config) {
       const newConfig = { ...config, onboarding: { completed: true, lastStep: 2 } };
@@ -127,7 +172,14 @@ function App() {
     return <Onboarding onComplete={handleOnboardingComplete} />;
   }
 
-  return <FloatingWindow />;
+  return (
+    <FloatingWindow
+      docked={docked}
+      collapsed={collapsed}
+      hoverExpanded={hoverExpanded}
+      onUndock={undock}
+    />
+  );
 }
 
 export default App;

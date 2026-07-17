@@ -1,7 +1,13 @@
 import { useStatus } from '../store/useStatus';
 import { startSession, stopSession } from '../tauri/commands';
 
-export function TopBar() {
+interface TopBarProps {
+  onOpenSettings: () => void;
+  onOpenExport: () => void;
+  onOpenSpeakers: () => void;
+}
+
+export function TopBar({ onOpenSettings, onOpenExport, onOpenSpeakers }: TopBarProps) {
   const { isRecording, recordingTime, setRecording } = useStatus();
 
   const formatTime = (ms: number): string => {
@@ -49,6 +55,27 @@ export function TopBar() {
           }`}
         >
           {isRecording ? '停止' : '开始'}
+        </button>
+        <button
+          onClick={onOpenExport}
+          className="text-white/40 hover:text-white/80 text-sm leading-none transition-colors"
+          title="会话管理 / 导出"
+        >
+          📋
+        </button>
+        <button
+          onClick={onOpenSpeakers}
+          className="text-white/40 hover:text-white/80 text-sm leading-none transition-colors"
+          title="说话人管理"
+        >
+          👥
+        </button>
+        <button
+          onClick={onOpenSettings}
+          className="text-white/40 hover:text-white/80 text-sm leading-none transition-colors"
+          title="设置"
+        >
+          ⚙
         </button>
       </div>
     </div>
