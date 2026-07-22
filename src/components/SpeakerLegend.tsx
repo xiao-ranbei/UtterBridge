@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSpeakers } from '../store/useSpeakers';
 
 interface SpeakerLegendProps {
@@ -6,6 +7,7 @@ interface SpeakerLegendProps {
 }
 
 export function SpeakerLegend({ onClose }: SpeakerLegendProps) {
+  const { t } = useTranslation();
   const { speakers, loadSpeakers, renameSpeaker } = useSpeakers();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
@@ -32,7 +34,7 @@ export function SpeakerLegend({ onClose }: SpeakerLegendProps) {
   const saveEdit = async (id: string) => {
     const trimmed = editValue.trim();
     if (!trimmed) {
-      setError('名称不能为空');
+      setError(t('speakerLegend.nameEmpty'));
       return;
     }
     setSaving(true);
@@ -59,7 +61,7 @@ export function SpeakerLegend({ onClose }: SpeakerLegendProps) {
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 sticky top-0 bg-gray-900/95 backdrop-blur z-10">
-          <h2 className="text-base font-semibold text-white">说话人管理</h2>
+          <h2 className="text-base font-semibold text-white">{t('speakerLegend.title')}</h2>
           <button
             onClick={onClose}
             className="text-white/40 hover:text-white/80 transition-colors text-xl leading-none"
@@ -97,14 +99,14 @@ export function SpeakerLegend({ onClose }: SpeakerLegendProps) {
                     autoFocus
                     disabled={saving}
                     className="w-full bg-black/40 border border-blue-500/30 rounded px-2 py-1 text-sm text-white outline-none focus:border-blue-500"
-                    placeholder="输入说话人名称"
+                    placeholder={t('speakerLegend.namePlaceholder')}
                   />
                 ) : (
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-white/90">{s.name}</span>
                     {s.isSelf && (
                       <span className="text-[9px] text-green-400 bg-green-500/10 px-1.5 py-0.5 rounded">
-                        自己
+                        {t('common.self')}
                       </span>
                     )}
                     <span className="text-[10px] text-white/30 font-mono">#{s.id}</span>
@@ -118,30 +120,30 @@ export function SpeakerLegend({ onClose }: SpeakerLegendProps) {
                     disabled={saving}
                     className="text-[10px] px-2 py-1 bg-blue-500/80 hover:bg-blue-500 disabled:opacity-50 text-white rounded transition-colors"
                   >
-                    保存
+                    {t('common.save')}
                   </button>
                   <button
                     onClick={cancelEdit}
                     disabled={saving}
                     className="text-[10px] px-2 py-1 bg-white/5 hover:bg-white/10 text-white/60 rounded transition-colors"
                   >
-                    取消
+                    {t('common.cancel')}
                   </button>
                 </div>
               ) : (
                 <button
                   onClick={() => startEdit(s.id, s.name)}
                   className="text-[10px] text-white/40 hover:text-blue-400 px-2 py-1 transition-colors flex-shrink-0"
-                  title="重命名"
+                  title={t('speakerLegend.rename')}
                 >
-                  重命名
+                  {t('speakerLegend.rename')}
                 </button>
               )}
             </div>
           ))}
 
           <div className="text-[10px] text-white/30 mt-2 pt-2 border-t border-white/5">
-            重命名会保存到全局配置，跨会话生效。
+            {t('speakerLegend.hint')}
           </div>
         </div>
       </div>

@@ -162,3 +162,48 @@ export async function hideMainWindow(): Promise<boolean> {
 export async function quitApp(): Promise<boolean> {
   return invoke('quit_app');
 }
+
+// ============ Ollama 连通性检测（P3） ============
+
+export interface OllamaStatus {
+  reachable: boolean;
+  models: string[];
+  error: string | null;
+}
+
+export async function checkOllama(endpoint: string): Promise<OllamaStatus> {
+  return invoke('check_ollama', { endpoint });
+}
+
+// ============ 音频诊断（P0 验证） ============
+
+export interface AudioDeviceInfo {
+  name: string;
+  isDefault: boolean;
+  sampleRate: number;
+  channels: number;
+  sampleFormat: string;
+}
+
+export interface ProbeStats {
+  rmsMax: number;
+  rmsAvg: number;
+  peak: number;
+  framesCollected: number;
+  speechFrames: number;
+  error: string | null;
+}
+
+export interface AudioProbeResult {
+  inputDevices: AudioDeviceInfo[];
+  outputDevices: AudioDeviceInfo[];
+  defaultInput: AudioDeviceInfo | null;
+  defaultOutput: AudioDeviceInfo | null;
+  micStats: ProbeStats | null;
+  loopbackStats: ProbeStats | null;
+  probeDurationMs: number;
+}
+
+export async function audioProbe(): Promise<AudioProbeResult> {
+  return invoke('audio_probe');
+}

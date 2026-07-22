@@ -43,8 +43,8 @@
   - 步骤：隐私声明 → 基础设置 → 模型下载 → LLM 设置 → TTS 检测 → 完成
   - 每步可跳过（隐私除外）
   - 进度保存，下次从未完成步骤继续
-- [ ] 实现三语 i18n 文案切换（zh/ja/en）
-- [ ] 实现主题切换（跟随系统 + 浅/深可选）
+- [x] 实现三语 i18n 文案切换（zh/ja/en）（i18next + react-i18next + src/i18n/locales/{zh,ja,en}.ts + TopBar 语言切换按钮 + 所有组件 useTranslation + config.ui.language 持久化）
+- [x] 实现主题切换（跟随系统 + 浅/深可选）（src/hooks/useTheme.ts + localStorage 持久化 + matchMedia 监听系统主题 + TopBar 主题切换按钮 + index.css 浅色模式覆盖 + config.ui.theme 持久化）
 - [ ] 接入全局快捷键 Ctrl+Shift+S 分析 / Ctrl+Shift+R 开始·停止 / Ctrl+Shift+C 复制
 
 ## 单元测试

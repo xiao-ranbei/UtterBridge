@@ -28,3 +28,33 @@
 - [ ] 集成验证：朗读时回声抑制生效（自身 TTS 不被重新转写）— 待 P3
 - [ ] 集成验证：设备手动选择 + 无声兜底（红条提示）— 待 P3
 - [ ] 集成验证：WASAPI loopback 真实音频采集 — 待验证
+
+## 真实音频采集验证（P0 阻塞项 — 优先推进）
+
+> 当前代码已就位但未在真实硬件上验证过。以下任务用于逐层确认音频链路可用性。
+
+### 阶段 1：音频诊断命令（独立验证 cpal 可用性）
+- [x] 后端：新增 `audio_probe` Tauri 命令 — 枚举输入/输出设备 + 打开麦克风 3s + 报告 RMS max/avg/peak + 检测语音帧数
+- [x] 后端：`audio_probe` 同时尝试打开 loopback 流，报告系统音频是否可捕获
+- [x] 后端：返回 `AudioProbeResult { input_devices, output_devices, default_input, default_output, mic_stats, loopback_stats, probe_duration_ms }`
+- [x] 后端：用 `spawn_blocking` 包装避免 cpal Stream（!Send）跨 await 的问题
+- [x] 前端：Settings 添加"音频诊断"按钮，调用 `audio_probe` 并展示结果
+- [x] 前端：AudioProbePopup 组件 — 显示设备列表 + RMS 峰值/均值/峰值 + 语音帧数 + 状态判断（正常/信号弱/无信号/错误）
+- [x] 前端：三语 i18n（zh/ja/en）全部支持
+
+### 阶段 2：修复 loopback 实现
+- [x] 修复 [capture.rs](file:///e:/01_Projects/UtterBridge/src-tauri/src/audio/capture.rs) `new_system` — 改用 cpal 在 output device 上调 `build_input_stream`，WASAPI 后端自动设置 `AUDCLNT_STREAMFLAGS_LOOPBACK`，去掉 wasapi crate 依赖
+- [x] 修复 [probe.rs](file:///e:/01_Projects/UtterBridge/src-tauri/src/audio/probe.rs) `probe_loopback_blocking` — 同样从 `build_output_stream` 改为 `build_input_stream`
+- [x] 删除 `wasapi_loopback.rs` 模块，从 Cargo.toml 移除 wasapi 依赖
+- [x] 编译验证通过（cargo check + tsc + npm run build + cargo build --release）
+- [ ] 验证 loopback 流能捕获系统正在播放的声音（播放 YouTube 视频，观察 RMS）
+
+### 阶段 3：VAD 切分验证
+- [ ] 调整 VAD 阈值（当前 `rms > 0.02` 偏低，易误判）— 改为可配置或自适应阈值
+- [ ] 验证：对麦克风说话 5s，观察是否正确切段（segment 事件触发 + 段长度合理）
+- [ ] 验证：静音 3s，观察是否正确结束当前段
+
+### 阶段 4：端到端验证
+- [ ] 验证：麦克风说话 → VAD 切段 → Whisper 识别 → 前端显示文字
+- [ ] 验证：播放日语音频 → 系统音频 loopback → VAD → Whisper → 前端显示
+- [ ] 验证：双源同时（自己说话 + 对方说话）→ 正确分路标记 self/other

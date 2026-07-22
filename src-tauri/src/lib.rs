@@ -7,6 +7,7 @@ use tauri::WindowEvent;
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 mod audio;
 mod whisper;
@@ -75,7 +76,7 @@ pub struct UiConfig {
 #[serde(rename_all = "camelCase")]
 pub struct TranslateConfig {
     pub cloud_endpoint: String,
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, default)]
     pub cloud_api_key: String,
     pub cloud_model: String,
     pub auto_translate: bool,
@@ -84,12 +85,22 @@ pub struct TranslateConfig {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LlmConfig {
+    /// "cloud" 或 "ollama"；ollama 模式下 api_key 可为空
+    #[serde(default = "default_llm_provider")]
+    pub provider: String,
     pub endpoint: String,
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, default)]
     pub api_key: String,
     pub model: String,
     pub timeout_secs: u64,
     pub custom_prompt: Option<String>,
+    /// P4: 自动分析开关（静音防抖 3s 后自动触发 AI 分析）
+    #[serde(default)]
+    pub auto_analyze: bool,
+}
+
+fn default_llm_provider() -> String {
+    "cloud".to_string()
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -225,11 +236,13 @@ impl Default for TranslateConfig {
 impl Default for LlmConfig {
     fn default() -> Self {
         Self {
+            provider: "cloud".to_string(),
             endpoint: "https://api.deepseek.com/v1".to_string(),
             api_key: String::new(),
             model: "deepseek-chat".to_string(),
             timeout_secs: 30,
             custom_prompt: None,
+            auto_analyze: false,
         }
     }
 }
@@ -345,9 +358,10 @@ fn build_translate_service(config: &AppConfig) -> translate::TranslateService {
     translate::TranslateService::new(cloud, None, glossary)
 }
 
-/// 根据当前配置构建云端 LLM 分析器
+/// 根据当前配置构建 LLM 分析器（cloud / ollama）
 fn build_cloud_analyzer(config: &AppConfig) -> llm::CloudAnalyzer {
     llm::CloudAnalyzer::new(
+        config.llm.provider.clone(),
         config.llm.endpoint.clone(),
         config.llm.api_key.clone(),
         config.llm.model.clone(),
@@ -630,9 +644,13 @@ async fn get_config(state: tauri::State<'_, AppState>) -> Result<AppConfig, Stri
 
 #[tauri::command]
 async fn save_config(state: tauri::State<'_, AppState>, config: AppConfig) -> Result<bool, String> {
-    // 先保存 API Key 到 keyring（系统凭据管理器）
-    secret::store_secret(secret::SecretKind::TranslateApiKey, &config.translate.cloud_api_key)?;
-    secret::store_secret(secret::SecretKind::LlmApiKey, &config.llm.api_key)?;
+    // 保存 API Key 到 keyring，失败时仅警告不阻止保存
+    if let Err(e) = secret::store_secret(secret::SecretKind::TranslateApiKey, &config.translate.cloud_api_key) {
+        eprintln!("Warning: failed to store translate API key: {}", e);
+    }
+    if let Err(e) = secret::store_secret(secret::SecretKind::LlmApiKey, &config.llm.api_key) {
+        eprintln!("Warning: failed to store LLM API key: {}", e);
+    }
 
     // 配置文件中不存储 API Key（字段已标注 #[serde(skip_serializing)]）
     let mut current = state.config.lock().map_err(|e| e.to_string())?;
@@ -891,6 +909,66 @@ async fn is_speaking(state: tauri::State<'_, AppState>) -> Result<bool, String> 
     Ok(state.tts_engine.is_speaking())
 }
 
+// ============ Ollama 连通性检测 ============
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct OllamaStatus {
+    pub reachable: bool,
+    pub models: Vec<String>,
+    pub error: Option<String>,
+}
+
+/// 检测 Ollama 服务是否可用，并返回可用模型列表
+#[tauri::command]
+async fn check_ollama(endpoint: String) -> Result<OllamaStatus, String> {
+    let base = endpoint.trim_end_matches('/').to_string();
+    let client = reqwest::Client::new();
+
+    // 1. 检查 /api/tags 获取本地模型列表
+    let tags_url = format!("{}/api/tags", base.replace("/v1", ""));
+    let resp = client
+        .get(&tags_url)
+        .timeout(std::time::Duration::from_secs(5))
+        .send()
+        .await;
+
+    match resp {
+        Ok(resp) if resp.status().is_success() => {
+            let json: serde_json::Value = resp.json().await.unwrap_or_default();
+            let models = json["models"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|m| m["name"].as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok(OllamaStatus {
+                reachable: true,
+                models,
+                error: None,
+            })
+        }
+        Ok(resp) => Ok(OllamaStatus {
+            reachable: false,
+            models: vec![],
+            error: Some(format!("HTTP {}", resp.status())),
+        }),
+        Err(e) => Ok(OllamaStatus {
+            reachable: false,
+            models: vec![],
+            error: Some(format!("{}", e)),
+        }),
+    }
+}
+
+// ============ 音频诊断（P0 验证） ============
+
+#[tauri::command]
+async fn audio_probe() -> Result<audio::probe::AudioProbeResult, String> {
+    audio::probe::probe_audio().await
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct WhisperStatus {
     pub model_loaded: bool,
@@ -983,6 +1061,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(AppState::new(config))
         .invoke_handler(tauri::generate_handler![
             start_session,
@@ -1008,6 +1087,8 @@ pub fn run() {
             show_main_window,
             hide_main_window,
             quit_app,
+            check_ollama,
+            audio_probe,
         ])
         .setup(|app| {
             // 构建系统托盘
@@ -1031,6 +1112,25 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+
+            // 注册全局快捷键（on_shortcut 已自动 register，不能再调用 register 否则 panic）
+            // Ctrl+Shift+R：切换录制
+            // Ctrl+Shift+V：切换窗口显示/隐藏
+            let shortcut_record = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyR);
+            let shortcut_visibility = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyV);
+
+            let global_shortcut = app.global_shortcut();
+            global_shortcut.on_shortcut(shortcut_record, |app, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    let _ = app.emit("global-shortcut:toggle-recording", ());
+                }
+            })?;
+            global_shortcut.on_shortcut(shortcut_visibility, |app, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    toggle_main_window(app);
+                }
+            })?;
+
             Ok(())
         })
         .on_window_event(|window, event| {

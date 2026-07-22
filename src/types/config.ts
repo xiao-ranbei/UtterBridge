@@ -45,11 +45,13 @@ export interface TranslateConfig {
 }
 
 export interface LlmConfig {
+  provider: string;  // "cloud" | "ollama"
   endpoint: string;
   apiKey: string;
   model: string;
   timeoutSecs: number;
   customPrompt: string | null;
+  autoAnalyze: boolean;  // P4: 自动分析开关
 }
 
 export interface SessionConfig {

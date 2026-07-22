@@ -60,3 +60,12 @@ export function onTrayToggleRecording(callback: () => void): Promise<UnlistenFn>
     callback();
   });
 }
+
+/**
+ * 全局快捷键 Ctrl+Shift+R：切换录制
+ */
+export function onGlobalToggleRecording(callback: () => void): Promise<UnlistenFn> {
+  return listen('global-shortcut:toggle-recording', () => {
+    callback();
+  });
+}

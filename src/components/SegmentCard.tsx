@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSegments } from '../store/useSegments';
 import { useSpeakers } from '../store/useSpeakers';
 import { speak, stopSpeaking } from '../tauri/commands';
@@ -13,12 +14,6 @@ interface SegmentCardProps {
   longTextThreshold?: number;
 }
 
-const MODE_LABEL: Record<string, string> = {
-  cloud: '云端',
-  nllb: '离线',
-  glossary: '词库',
-};
-
 const MODE_COLOR: Record<string, string> = {
   cloud: 'text-green-400',
   nllb: 'text-blue-400',
@@ -26,6 +21,7 @@ const MODE_COLOR: Record<string, string> = {
 };
 
 export function SegmentCard({ segment, onAnalyze, onPopup, longTextThreshold = 40 }: SegmentCardProps) {
+  const { t } = useTranslation();
   const { toggleSelect, selectedIds } = useSegments();
   const { speakers } = useSpeakers();
   const [copied, setCopied] = useState(false);
@@ -87,6 +83,13 @@ export function SegmentCard({ segment, onAnalyze, onPopup, longTextThreshold = 4
     onPopup(segment);
   };
 
+  const modeLabelKey = (mode: string): string => {
+    if (mode === 'cloud') return 'segmentCard.modeCloud';
+    if (mode === 'nllb') return 'segmentCard.modeNllb';
+    if (mode === 'glossary') return 'segmentCard.modeGlossary';
+    return '';
+  };
+
   return (
     <div
       onClick={() => toggleSelect(segment.id)}
@@ -99,7 +102,9 @@ export function SegmentCard({ segment, onAnalyze, onPopup, longTextThreshold = 4
           className="w-2 h-2 rounded-full"
           style={{ backgroundColor: speaker?.color || '#4C8DFF' }}
         />
-        <span className="text-xs text-white/60">{speaker?.name || (segment.speakerId === 'self' ? '自己' : '对方')}</span>
+        <span className="text-xs text-white/60">
+          {speaker?.name || (segment.speakerId === 'self' ? t('common.self') : t('common.other'))}
+        </span>
         <span className="text-xs text-white/30 ml-auto">{formatTime(segment.startMs)}</span>
       </div>
 
@@ -108,14 +113,14 @@ export function SegmentCard({ segment, onAnalyze, onPopup, longTextThreshold = 4
         {segment.zh ? (
           <p className="text-white/50 line-clamp-2">{segment.zh}</p>
         ) : (
-          <p className="text-white/20 italic text-[10px]">翻译中...</p>
+          <p className="text-white/20 italic text-[10px]">{t('segmentCard.translating')}</p>
         )}
         {isLong && (
           <button
             onClick={handleExpand}
             className="text-[10px] text-blue-400/70 hover:text-blue-400 mt-1 transition-colors"
           >
-            展开全文 →
+            {t('segmentCard.expandFull')}
           </button>
         )}
       </div>
@@ -124,11 +129,11 @@ export function SegmentCard({ segment, onAnalyze, onPopup, longTextThreshold = 4
         <div className="flex items-center gap-1.5">
           {segment.translateMode && segment.zh && (
             <span className={`text-[9px] ${MODE_COLOR[segment.translateMode] || 'text-white/30'}`}>
-              {MODE_LABEL[segment.translateMode] || segment.translateMode}
+              {t(modeLabelKey(segment.translateMode))}
             </span>
           )}
           {segment.analysis && (
-            <span className="text-[9px] text-green-400">✓ 已分析</span>
+            <span className="text-[9px] text-green-400">{t('segmentCard.analyzed')}</span>
           )}
         </div>
         <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -137,9 +142,9 @@ export function SegmentCard({ segment, onAnalyze, onPopup, longTextThreshold = 4
             className={`text-[9px] transition-colors ${
               speakingLang === 'ja' ? 'text-purple-400' : 'text-white/30 hover:text-purple-400'
             }`}
-            title="朗读日文"
+            title={t('segmentCard.speakJa')}
           >
-            {speakingLang === 'ja' ? '♪ 日' : '🔊 日'}
+            {speakingLang === 'ja' ? t('common.speakingJa') : t('common.speakJa')}
           </button>
           {segment.zh && (
             <>
@@ -148,23 +153,23 @@ export function SegmentCard({ segment, onAnalyze, onPopup, longTextThreshold = 4
                 className={`text-[9px] transition-colors ${
                   speakingLang === 'zh' ? 'text-purple-400' : 'text-white/30 hover:text-purple-400'
                 }`}
-                title="朗读中文"
+                title={t('segmentCard.speakZh')}
               >
-                {speakingLang === 'zh' ? '♪ 中' : '🔊 中'}
+                {speakingLang === 'zh' ? t('common.speakingZh') : t('common.speakZh')}
               </button>
               <button
                 onClick={handleCopyZh}
                 className="text-[9px] text-white/30 hover:text-green-400 transition-colors"
-                title="复制中文译文"
+                title={t('segmentCard.copyZh')}
               >
-                {copied ? '✓' : '复制中'}
+                {copied ? t('common.copied') : t('common.copy')}
               </button>
             </>
           )}
           <button
             onClick={handleAnalyzeClick}
             className="text-[9px] text-white/30 hover:text-blue-400 transition-colors"
-            title="AI 分析"
+            title={t('segmentCard.analyze')}
           >
             AI
           </button>

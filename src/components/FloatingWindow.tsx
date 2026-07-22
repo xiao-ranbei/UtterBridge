@@ -1,5 +1,7 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { TopBar } from './TopBar';
+import { SidePanel } from './SidePanel';
 import { SegmentCard } from './SegmentCard';
 import { Settings } from './Settings';
 import { AnalysisPopup } from './AnalysisPopup';
@@ -10,6 +12,8 @@ import { useSegments } from '../store/useSegments';
 import { useStatus } from '../store/useStatus';
 import { useSpeakers } from '../store/useSpeakers';
 import type { Segment } from '../store/useSegments';
+import type { ThemeMode } from '../hooks/useTheme';
+import type { AppLanguage } from '../i18n';
 
 // 上下文窗口：取最近 N 段作为分析背景
 const CONTEXT_WINDOW = 6;
@@ -25,15 +29,34 @@ interface FloatingWindowProps {
   hoverExpanded: boolean;
   /** 解除吸附回调 */
   onUndock: () => void;
+  /** 当前主题模式 */
+  themeMode: ThemeMode;
+  /** 当前界面语言 */
+  language: AppLanguage;
+  /** 切换主题 */
+  onToggleTheme: () => void;
+  /** 切换语言 */
+  onToggleLanguage: () => void;
 }
 
-export function FloatingWindow({ docked, collapsed, hoverExpanded, onUndock }: FloatingWindowProps) {
+export function FloatingWindow({
+  docked,
+  collapsed,
+  hoverExpanded,
+  onUndock,
+  themeMode,
+  language,
+  onToggleTheme,
+  onToggleLanguage,
+}: FloatingWindowProps) {
+  const { t } = useTranslation();
   const { segments } = useSegments();
   const { isRecording, recordingStartedAt } = useStatus();
   const { loadSpeakers } = useSpeakers();
   const [showSettings, setShowSettings] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showSpeakers, setShowSpeakers] = useState(false);
+  const [showSidePanel, setShowSidePanel] = useState(false);
   const [analyzeTarget, setAnalyzeTarget] = useState<Segment | null>(null);
   const [popupTarget, setPopupTarget] = useState<Segment | null>(null);
 
@@ -41,6 +64,25 @@ export function FloatingWindow({ docked, collapsed, hoverExpanded, onUndock }: F
   useEffect(() => {
     loadSpeakers();
   }, [loadSpeakers]);
+
+  // 自动滚动：新段到达时滚到底部，用户手动上滚则暂停
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [userScrolledUp, setUserScrolledUp] = useState(false);
+
+  // 监听用户滚动行为：判断是否在底部
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    setUserScrolledUp(!atBottom);
+  }, []);
+
+  // 新段到达时自动滚到底部（除非用户主动上滚过）
+  useEffect(() => {
+    if (!userScrolledUp) {
+      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
+    }
+  }, [segments.length, userScrolledUp]);
 
   const handleAnalyze = useCallback((segment: Segment) => {
     setAnalyzeTarget(segment);
@@ -75,18 +117,19 @@ export function FloatingWindow({ docked, collapsed, hoverExpanded, onUndock }: F
   const elapsedLabel = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`;
 
   if (isCollapsedUI) {
+    const dockTitle = docked === 'right' ? t('floating.dockedRight') : t('floating.dockedLeft');
     return (
       <div
-        className="utterbridge-window utterbridge-collapsed dark h-screen flex flex-col items-center justify-between py-2 overflow-hidden"
-        title={latestSummary || (docked === 'right' ? '右侧吸附' : '左侧吸附')}
+        className="utterbridge-window utterbridge-collapsed h-screen flex flex-col items-center justify-between py-2 overflow-hidden"
+        title={latestSummary || dockTitle}
       >
         {/* 顶部状态点 + 解除吸附 */}
         <div className="flex flex-col items-center gap-2">
           <button
             onClick={onUndock}
             className="w-3 h-3 rounded-full bg-white/20 hover:bg-white/40 transition-colors"
-            title="解除吸附"
-            aria-label="解除吸附"
+            title={t('floating.undock')}
+            aria-label={t('floating.undock')}
           />
           <span
             className={`w-2 h-2 rounded-full ${isRecording ? 'bg-red-500 animate-pulse' : 'bg-white/30'}`}
@@ -98,7 +141,7 @@ export function FloatingWindow({ docked, collapsed, hoverExpanded, onUndock }: F
           className="text-white/50 text-[10px]"
           style={{ writingMode: 'vertical-rl' }}
         >
-          {isRecording ? elapsedLabel : '休眠'}
+          {isRecording ? elapsedLabel : t('floating.dormant')}
         </div>
 
         {/* 底部摘要首字 */}
@@ -110,21 +153,23 @@ export function FloatingWindow({ docked, collapsed, hoverExpanded, onUndock }: F
   }
 
   return (
-    <div className="utterbridge-window dark h-screen flex flex-col overflow-hidden">
+    <div className="utterbridge-window h-screen flex flex-col overflow-hidden">
       <TopBar
-        onOpenSettings={() => setShowSettings(true)}
-        onOpenExport={() => setShowExport(true)}
-        onOpenSpeakers={() => setShowSpeakers(true)}
+        onOpenMenu={() => setShowSidePanel(true)}
       />
 
-      <div className="flex-1 overflow-y-auto scrollbar-thin">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto scrollbar-thin"
+      >
         {segments.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-white/30">
             <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center mb-4">
               <span className="text-2xl">🎤</span>
             </div>
-            <p className="text-xs">点击开始录制</p>
-            <p className="text-[10px] mt-1">支持日语语音识别</p>
+            <p className="text-xs">{t('floating.emptyHint')}</p>
+            <p className="text-[10px] mt-1">{t('floating.emptySubHint')}</p>
           </div>
         ) : (
           segments.map((segment) => (
@@ -144,15 +189,26 @@ export function FloatingWindow({ docked, collapsed, hoverExpanded, onUndock }: F
         <button
           onClick={onUndock}
           className="absolute bottom-2 right-2 px-2 py-1 text-[10px] rounded bg-white/10 hover:bg-white/20 text-white/70 transition-colors"
-          title="解除吸附"
+          title={t('floating.undock')}
         >
-          解除吸附
+          {t('floating.undock')}
         </button>
       )}
 
       {showSettings && <Settings onClose={() => setShowSettings(false)} />}
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showSpeakers && <SpeakerLegend onClose={() => setShowSpeakers(false)} />}
+      <SidePanel
+        open={showSidePanel}
+        onClose={() => setShowSidePanel(false)}
+        onOpenSettings={() => setShowSettings(true)}
+        onOpenExport={() => setShowExport(true)}
+        onOpenSpeakers={() => setShowSpeakers(true)}
+        onToggleTheme={onToggleTheme}
+        onToggleLanguage={onToggleLanguage}
+        themeMode={themeMode}
+        language={language}
+      />
       {popupTarget && (
         <SegmentPopup
           segment={popupTarget}

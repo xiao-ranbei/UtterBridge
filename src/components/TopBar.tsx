@@ -1,13 +1,15 @@
+import { useTranslation } from 'react-i18next';
 import { useStatus } from '../store/useStatus';
 import { startSession, stopSession } from '../tauri/commands';
 
 interface TopBarProps {
-  onOpenSettings: () => void;
-  onOpenExport: () => void;
-  onOpenSpeakers: () => void;
+  onOpenMenu: () => void;
 }
 
-export function TopBar({ onOpenSettings, onOpenExport, onOpenSpeakers }: TopBarProps) {
+export function TopBar({
+  onOpenMenu,
+}: TopBarProps) {
+  const { t } = useTranslation();
   const { isRecording, recordingTime, setRecording } = useStatus();
 
   const formatTime = (ms: number): string => {
@@ -34,48 +36,34 @@ export function TopBar({ onOpenSettings, onOpenExport, onOpenSpeakers }: TopBarP
   };
 
   return (
-    <div className="flex items-center justify-between px-3 py-2 border-b border-white/10">
-      <div className="flex items-center gap-2">
+    <div className="flex items-center justify-between px-2 py-1.5 border-b border-white/10">
+      <div className="flex items-center gap-1.5">
         <div
           className={`w-2 h-2 rounded-full ${
             isRecording ? 'bg-red-500 animate-pulse' : 'bg-gray-500'
           }`}
         />
-        <span className="text-xs text-white/70">{isRecording ? '录制中' : '空闲'}</span>
+        <span className="text-[10px] text-white/70">{isRecording ? t('topbar.recording') : t('topbar.idle')}</span>
+        <span className="text-[10px] text-white/40">{formatTime(recordingTime)}</span>
       </div>
 
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-white/50">{formatTime(recordingTime)}</span>
+      <div className="flex items-center gap-1.5">
         <button
           onClick={handleToggleRecording}
-          className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
+          className={`px-2.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
             isRecording
               ? 'bg-red-500/80 text-white hover:bg-red-500'
               : 'bg-green-500/80 text-white hover:bg-green-500'
           }`}
         >
-          {isRecording ? '停止' : '开始'}
+          {isRecording ? t('topbar.stop') : t('topbar.start')}
         </button>
         <button
-          onClick={onOpenExport}
-          className="text-white/40 hover:text-white/80 text-sm leading-none transition-colors"
-          title="会话管理 / 导出"
+          onClick={onOpenMenu}
+          className="text-white/50 hover:text-white/90 text-sm leading-none transition-colors px-1 py-0.5 rounded hover:bg-white/5"
+          title={t('topbar.menu')}
         >
-          📋
-        </button>
-        <button
-          onClick={onOpenSpeakers}
-          className="text-white/40 hover:text-white/80 text-sm leading-none transition-colors"
-          title="说话人管理"
-        >
-          👥
-        </button>
-        <button
-          onClick={onOpenSettings}
-          className="text-white/40 hover:text-white/80 text-sm leading-none transition-colors"
-          title="设置"
-        >
-          ⚙
+          ☰
         </button>
       </div>
     </div>

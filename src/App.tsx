@@ -3,11 +3,27 @@ import { FloatingWindow } from './components/FloatingWindow';
 import { Onboarding } from './components/Onboarding';
 import { useSegments } from './store/useSegments';
 import { useStatus } from './store/useStatus';
-import { onSegment, onSegmentTranslation, onStatus, onTrayToggleRecording } from './tauri/events';
+import { onSegment, onSegmentTranslation, onStatus, onTrayToggleRecording, onGlobalToggleRecording } from './tauri/events';
 import { getConfig, saveConfig, startSession, stopSession, isRecording as fetchIsRecording } from './tauri/commands';
 import { getWindowPosition, getWindowSize, setWindowPosition, setWindowSize, setAlwaysOnTop } from './tauri/window';
 import { useEdgeDock } from './hooks/useEdgeDock';
+import { useTheme } from './hooks/useTheme';
+import { useAutoAnalyze } from './hooks/useAutoAnalyze';
+import type { ThemeMode } from './hooks/useTheme';
+import { normalizeLanguage } from './i18n';
+import type { AppLanguage } from './i18n';
+import i18n from './i18n';
 import type { AppConfig } from './types/config';
+
+// 主题字符串与 ThemeMode 的安全转换
+function toThemeMode(s: string | undefined): ThemeMode {
+  if (s === 'light' || s === 'dark' || s === 'system') return s;
+  return 'system';
+}
+
+function toAppLanguage(s: string | undefined): AppLanguage {
+  return normalizeLanguage(s ?? 'zh');
+}
 
 function App() {
   const [showOnboarding, setShowOnboarding] = useState(true);
@@ -17,6 +33,10 @@ function App() {
   const { setRecording, updateRecordingTime } = useStatus();
   // 贴边隐藏 hook（依赖配置中的窗口宽度，配置未加载时使用 320 兜底）
   const { docked, collapsed, hoverExpanded, undock } = useEdgeDock(config?.window.width ?? 320);
+  // 主题 hook：跟随系统 + 浅/深可选，初始值来自配置（localStorage 优先）
+  const { mode: themeMode, changeMode: changeThemeMode } = useTheme(toThemeMode(config?.ui.theme));
+  // P4: 自动分析（静音防抖 3s + 每分钟上限 5 次）
+  useAutoAnalyze(config?.llm.autoAnalyze ?? false);
 
   const restoreWindowState = useCallback(async (cfg: AppConfig) => {
     try {
@@ -62,6 +82,11 @@ function App() {
         setConfig(loadedConfig);
         setShowOnboarding(!loadedConfig.onboarding.completed);
         await restoreWindowState(loadedConfig);
+        // 配置加载后切换 i18n 语言（main.tsx 中已用 'zh' 兜底初始化）
+        const lang = toAppLanguage(loadedConfig.ui.language);
+        if (i18n.language !== lang) {
+          await i18n.changeLanguage(lang);
+        }
       } catch (e) {
         console.error('Failed to load config:', e);
       }
@@ -92,6 +117,16 @@ function App() {
       }
     });
 
+    // 全局快捷键 Ctrl+Shift+R：切换录制
+    const unlistenGlobalPromise = onGlobalToggleRecording(async () => {
+      const recording = await fetchIsRecording();
+      if (recording) {
+        await stopSession();
+      } else {
+        await startSession();
+      }
+    });
+
     const interval = setInterval(() => {
       updateRecordingTime(Date.now());
     }, 1000);
@@ -99,6 +134,7 @@ function App() {
     return () => {
       clearInterval(interval);
       unlistenTrayPromise.then((fn) => fn());
+      unlistenGlobalPromise.then((fn) => fn());
     };
   }, [addSegment, updateSegmentTranslation, updateRecordingTime, setRecording]);
 
@@ -148,14 +184,45 @@ function App() {
   }, [docked, collapsed]);
 
   const handleOnboardingComplete = async () => {
-    if (config) {
-      const newConfig = { ...config, onboarding: { completed: true, lastStep: 2 } };
-      await saveConfig(newConfig);
-      setConfig(newConfig);
+    try {
+      if (config) {
+        const newConfig = { ...config, onboarding: { completed: true, lastStep: 2 } };
+        await saveConfig(newConfig);
+        setConfig(newConfig);
+      }
+    } catch (e) {
+      console.error('Failed to save config after onboarding:', e);
     }
     setShowOnboarding(false);
     setRecording(false);
   };
+
+  // 切换主题：更新 useTheme + 持久化到 config.ui.theme
+  const handleToggleTheme = useCallback(async () => {
+    const order: ThemeMode[] = ['system', 'light', 'dark'];
+    const idx = order.indexOf(themeMode);
+    const next = order[(idx + 1) % order.length];
+    changeThemeMode(next);
+    if (config) {
+      const newConfig: AppConfig = { ...config, ui: { ...config.ui, theme: next } };
+      await saveConfig(newConfig);
+      setConfig(newConfig);
+    }
+  }, [themeMode, changeThemeMode, config]);
+
+  // 切换语言：更新 i18n + 持久化到 config.ui.language
+  const handleToggleLanguage = useCallback(async () => {
+    const order: AppLanguage[] = ['zh', 'ja', 'en'];
+    const current = toAppLanguage(config?.ui.language);
+    const idx = order.indexOf(current);
+    const next = order[(idx + 1) % order.length];
+    await i18n.changeLanguage(next);
+    if (config) {
+      const newConfig: AppConfig = { ...config, ui: { ...config.ui, language: next } };
+      await saveConfig(newConfig);
+      setConfig(newConfig);
+    }
+  }, [config]);
 
   if (error) {
     return (
@@ -178,6 +245,10 @@ function App() {
       collapsed={collapsed}
       hoverExpanded={hoverExpanded}
       onUndock={undock}
+      themeMode={themeMode}
+      language={toAppLanguage(config?.ui.language)}
+      onToggleTheme={handleToggleTheme}
+      onToggleLanguage={handleToggleLanguage}
     />
   );
 }

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { listSessions, deleteSession, exportSession } from '../tauri/commands';
 import type { SessionListItem, ExportFormat } from '../types/session';
 
@@ -7,6 +8,7 @@ interface ExportDialogProps {
 }
 
 export function ExportDialog({ onClose }: ExportDialogProps) {
+  const { t } = useTranslation();
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export function ExportDialog({ onClose }: ExportDialogProps) {
 
   const handleDelete = async () => {
     if (!selectedId) return;
-    if (!confirm('确认删除该会话？此操作不可撤销。')) return;
+    if (!confirm(t('exportDialog.deleteConfirm'))) return;
     try {
       await deleteSession(selectedId);
       setSelectedId(null);
@@ -82,7 +84,7 @@ export function ExportDialog({ onClose }: ExportDialogProps) {
       <div className="bg-gray-900/95 rounded-2xl w-[480px] max-h-[90vh] overflow-y-auto border border-white/10 my-8">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 sticky top-0 bg-gray-900/95 backdrop-blur z-10">
-          <h2 className="text-base font-semibold text-white">会话管理</h2>
+          <h2 className="text-base font-semibold text-white">{t('exportDialog.title')}</h2>
           <button
             onClick={onClose}
             className="text-white/40 hover:text-white/80 transition-colors text-xl leading-none"
@@ -106,8 +108,8 @@ export function ExportDialog({ onClose }: ExportDialogProps) {
 
           {!loading && sessions.length === 0 && (
             <div className="text-center py-8 text-white/40 text-sm">
-              暂无会话记录
-              <p className="text-[10px] mt-1 text-white/30">开始录制后会自动保存</p>
+              {t('exportDialog.emptyHint')}
+              <p className="text-[10px] mt-1 text-white/30">{t('exportDialog.emptySubHint')}</p>
             </div>
           )}
 
@@ -115,7 +117,7 @@ export function ExportDialog({ onClose }: ExportDialogProps) {
             <>
               {/* 会话列表 */}
               <section>
-                <h3 className="text-xs font-medium text-white/70 mb-2">选择会话</h3>
+                <h3 className="text-xs font-medium text-white/70 mb-2">{t('exportDialog.selectSession')}</h3>
                 <div className="space-y-1 max-h-60 overflow-y-auto scrollbar-thin">
                   {sessions.map((s) => (
                     <button
@@ -138,7 +140,7 @@ export function ExportDialog({ onClose }: ExportDialogProps) {
 
               {/* 格式选择 */}
               <section>
-                <h3 className="text-xs font-medium text-white/70 mb-2">导出格式</h3>
+                <h3 className="text-xs font-medium text-white/70 mb-2">{t('exportDialog.exportFormat')}</h3>
                 <div className="flex gap-2">
                   {(['markdown', 'txt'] as ExportFormat[]).map((f) => (
                     <button
@@ -150,7 +152,7 @@ export function ExportDialog({ onClose }: ExportDialogProps) {
                           : 'bg-white/5 text-white/60 hover:bg-white/10'
                       }`}
                     >
-                      {f === 'markdown' ? 'Markdown (.md)' : '文本 (.txt)'}
+                      {f === 'markdown' ? t('exportDialog.formatMarkdown') : t('exportDialog.formatTxt')}
                     </button>
                   ))}
                 </div>
@@ -163,22 +165,22 @@ export function ExportDialog({ onClose }: ExportDialogProps) {
                   disabled={!selectedId || exporting}
                   className="flex-1 py-2 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded text-xs font-medium transition-colors"
                 >
-                  {exporting ? '导出中...' : '导出'}
+                  {exporting ? t('common.exporting') : t('common.export')}
                 </button>
                 <button
                   onClick={handleDelete}
                   disabled={!selectedId}
                   className="px-3 py-2 bg-red-500/20 hover:bg-red-500/30 disabled:opacity-50 text-red-400 rounded text-xs font-medium transition-colors"
-                  title="删除选中会话"
+                  title={t('exportDialog.deleteSession')}
                 >
-                  删除
+                  {t('common.delete')}
                 </button>
               </div>
 
               {/* 导出结果 */}
               {exportedPath && (
                 <div className="text-xs text-green-400 bg-green-500/10 border border-green-500/20 rounded px-3 py-2">
-                  <div className="font-medium mb-1">✓ 导出成功</div>
+                  <div className="font-medium mb-1">{t('exportDialog.exportSuccess')}</div>
                   <div className="text-[10px] text-white/60 break-all font-mono">{exportedPath}</div>
                 </div>
               )}

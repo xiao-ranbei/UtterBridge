@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Segment } from '../store/useSegments';
 import { analyzeSegment, cancelAnalysis, speak, stopSpeaking } from '../tauri/commands';
 import type { AnalysisResult, TtsLang } from '../tauri/commands';
@@ -11,6 +12,7 @@ interface AnalysisPopupProps {
 }
 
 export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPopupProps) {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +101,7 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
       <div className="bg-gray-900/95 rounded-2xl w-[440px] max-h-[90vh] overflow-y-auto border border-white/10 my-8">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 sticky top-0 bg-gray-900/95 backdrop-blur z-10">
-          <h2 className="text-base font-semibold text-white">AI 分析</h2>
+          <h2 className="text-base font-semibold text-white">{t('analysisPopup.title')}</h2>
           <button
             onClick={onClose}
             className="text-white/40 hover:text-white/80 transition-colors text-xl leading-none"
@@ -117,9 +119,9 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
                   ? 'bg-green-500/20 text-green-400'
                   : 'bg-blue-500/20 text-blue-400'
               }`}>
-                {segment.speakerId === 'self' ? '自己' : '对方'}
+                {segment.speakerId === 'self' ? t('common.self') : t('common.other')}
               </span>
-              <span className="text-[10px] text-white/30">待分析</span>
+              <span className="text-[10px] text-white/30">{t('analysisPopup.pending')}</span>
             </div>
             <p className="text-xs text-white/90 mb-1">{segment.ja}</p>
             {segment.zh && (
@@ -133,7 +135,7 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
               onClick={handleAnalyze}
               className="w-full py-2.5 bg-blue-500 hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-colors"
             >
-              开始分析
+              {t('analysisPopup.startAnalyze')}
             </button>
           )}
 
@@ -141,13 +143,13 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
             <div className="space-y-3">
               <div className="flex flex-col items-center py-6">
                 <div className="w-8 h-8 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin mb-3" />
-                <p className="text-xs text-white/50">正在分析...</p>
+                <p className="text-xs text-white/50">{t('analysisPopup.analyzing')}</p>
               </div>
               <button
                 onClick={handleCancel}
                 className="w-full py-2 bg-white/5 hover:bg-white/10 text-white/60 rounded text-xs font-medium transition-colors"
               >
-                取消
+                {t('common.cancel')}
               </button>
             </div>
           )}
@@ -161,7 +163,7 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
                 onClick={handleAnalyze}
                 className="w-full py-2 bg-white/5 hover:bg-white/10 text-white/70 rounded text-xs font-medium transition-colors"
               >
-                重试
+                {t('common.retry')}
               </button>
             </div>
           )}
@@ -172,7 +174,7 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
               {result.understanding && (
                 <section>
                   <h3 className="text-xs font-medium text-white/70 mb-2 flex items-center gap-1">
-                    <span className="text-blue-400">●</span> AI 理解
+                    <span className="text-blue-400">●</span> {t('analysisPopup.aiUnderstanding')}
                   </h3>
                   <p className="text-xs text-white/80 bg-black/20 rounded p-3 leading-relaxed">
                     {result.understanding}
@@ -184,7 +186,8 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
               {result.directions.length > 0 && (
                 <section>
                   <h3 className="text-xs font-medium text-white/70 mb-2 flex items-center gap-1">
-                    <span className="text-green-400">●</span> 回复建议（{result.directions.length}）
+                    <span className="text-green-400">●</span>{' '}
+                    {t('analysisPopup.replySuggestions', { count: result.directions.length })}
                   </h3>
                   <div className="space-y-2">
                     {result.directions.map((dir, idx) => (
@@ -204,9 +207,9 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
                                   ? 'text-purple-400'
                                   : 'text-white/40 hover:text-purple-400'
                               }`}
-                              title="朗读中文"
+                              title={t('segmentPopup.speakZh')}
                             >
-                              {speakingDir === `${idx}-zh` ? '♪中' : '🔊中'}
+                              {speakingDir === `${idx}-zh` ? t('common.speakingZh') : t('common.speakZh')}
                             </button>
                             <button
                               onClick={() => handleSpeakDir(dir.ja, 'ja', `${idx}-ja`)}
@@ -215,24 +218,24 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
                                   ? 'text-purple-400'
                                   : 'text-white/40 hover:text-purple-400'
                               }`}
-                              title="朗读日文"
+                              title={t('segmentPopup.speakJa')}
                             >
-                              {speakingDir === `${idx}-ja` ? '♪日' : '🔊日'}
+                              {speakingDir === `${idx}-ja` ? t('common.speakingJa') : t('common.speakJa')}
                             </button>
                             <div className="w-px h-3 bg-white/10 self-center mx-0.5" />
                             <button
                               onClick={() => handleCopy(dir.zh, `${idx}-zh`)}
                               className="text-[10px] text-white/40 hover:text-white/80 px-1 py-0.5 rounded transition-colors"
-                              title="复制中文"
+                              title={t('segmentPopup.copyZh')}
                             >
-                              {copiedField === `${idx}-zh` ? '✓' : '中'}
+                              {copiedField === `${idx}-zh` ? t('common.copied') : t('common.copy')}
                             </button>
                             <button
                               onClick={() => handleCopy(dir.ja, `${idx}-ja`)}
                               className="text-[10px] text-white/40 hover:text-white/80 px-1 py-0.5 rounded transition-colors"
-                              title="复制日文"
+                              title={t('segmentPopup.copyJa')}
                             >
-                              {copiedField === `${idx}-ja` ? '✓' : '日'}
+                              {copiedField === `${idx}-ja` ? t('common.copied') : t('common.copy')}
                             </button>
                           </div>
                         </div>
@@ -250,7 +253,7 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
                 disabled={loading}
                 className="w-full py-2 bg-white/5 hover:bg-white/10 disabled:opacity-50 text-white/60 rounded text-xs font-medium transition-colors"
               >
-                重新分析
+                {t('analysisPopup.reanalyze')}
               </button>
             </>
           )}
@@ -259,13 +262,13 @@ export function AnalysisPopup({ segment, contextSegments, onClose }: AnalysisPop
           {contextSegments.length > 0 && (
             <details className="text-xs">
               <summary className="text-white/40 cursor-pointer hover:text-white/60">
-                上下文（{contextSegments.length} 段）
+                {t('analysisPopup.contextTitle', { count: contextSegments.length })}
               </summary>
               <div className="mt-2 space-y-1 pl-2 border-l border-white/10">
                 {contextSegments.map((s) => (
                   <div key={s.id} className="text-white/40">
                     <span className={s.speakerId === 'self' ? 'text-green-400/60' : 'text-blue-400/60'}>
-                      {s.speakerId === 'self' ? '自己' : '对方'}
+                      {s.speakerId === 'self' ? t('common.self') : t('common.other')}
                     </span>
                     ：{s.ja}
                   </div>

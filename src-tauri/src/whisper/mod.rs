@@ -79,7 +79,14 @@ impl WhisperEngine {
         };
 
         // Whisper 要求至少 0.1 秒的音频（1600 个样本）
-        if pcm.len() < 1600 {
+        // 提高到 0.5 秒（8000 样本）以减少短噪声段触发幻觉
+        if pcm.len() < 8000 {
+            return Ok(String::new());
+        }
+
+        // 计算音频能量，如果太低直接返回空（避免幻觉）
+        let energy: f32 = pcm.iter().map(|x| x * x).sum::<f32>() / pcm.len() as f32;
+        if energy < 0.001 {
             return Ok(String::new());
         }
 
@@ -90,6 +97,8 @@ impl WhisperEngine {
         params.set_no_context(true);
         params.set_single_segment(true);
         params.set_suppress_blank(true);
+        // 降低 temperature 到 0，减少幻觉随机性
+        params.set_temperature(0.0);
 
         let mut state = state_mutex
             .lock()
@@ -110,7 +119,14 @@ impl WhisperEngine {
             }
         }
 
-        Ok(text.trim().to_string())
+        let trimmed = text.trim().to_string();
+
+        // 过滤 Whisper tiny 模型常见幻觉短语
+        if is_hallucination(&trimmed) {
+            return Ok(String::new());
+        }
+
+        Ok(trimmed)
     }
 
     pub fn is_model_loaded(&self) -> bool {
@@ -143,4 +159,48 @@ fn resample_linear(input: &[f32], from_rate: u32, to_rate: u32) -> Vec<f32> {
     }
 
     output
+}
+
+/// Whisper tiny 模型常见幻觉短语（日语）
+/// 这些是模型在静音/噪声时反复输出的高频训练数据短语
+fn is_hallucination(text: &str) -> bool {
+    if text.is_empty() {
+        return true;
+    }
+
+    const HALLUCINATIONS: &[&str] = &[
+        "ご視聴ありがとうございました",
+        "ご清聴ありがとうございました",
+        "ありがとうございました",
+        "ありがとうございます",
+        "チャンネル登録",
+        "いいね",
+        "フォロー",
+        "それでは",
+        "はい",
+        "えー",
+        "あー",
+        "んー",
+    ];
+
+    // 完全匹配
+    if HALLUCINATIONS.contains(&text) {
+        return true;
+    }
+
+    // 如果只有标点符号
+    if text.chars().all(|c| c.is_whitespace() || "、。！？，．！？".contains(c)) {
+        return true;
+    }
+
+    // 如果文本太短（≤3 字符）且包含幻觉关键词
+    if text.len() <= 12 {
+        for h in HALLUCINATIONS {
+            if text.contains(h) {
+                return true;
+            }
+        }
+    }
+
+    false
 }

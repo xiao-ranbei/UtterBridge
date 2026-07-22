@@ -1,6 +1,7 @@
 pub mod capture;
 pub mod mixer;
 pub mod vad;
+pub mod probe;
 
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -17,7 +18,7 @@ pub struct VoiceSegment {
     pub timestamp_ms: u64,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub enum Source {
     System,
     Microphone,
@@ -160,6 +161,29 @@ impl AudioEngine {
         let max_silence_frames = 15;
         let mut sample_count = 0u64;
 
+        // 回声抑制：记录最近麦克风段的时间戳，抑制 system 源的重复段
+        let last_mic_segment_ms = Arc::new(Mutex::new(0u64));
+
+        // 包装回调：麦克风段正常输出并记录时间戳；system 段在 2s 内有麦克风段则跳过
+        let last_mic_clone = last_mic_segment_ms.clone();
+        let mut wrapped_callback = move |segment: VoiceSegment| {
+            if segment.source == Source::Microphone {
+                *last_mic_clone.lock().unwrap() = segment.timestamp_ms + segment.duration_ms;
+                callback(segment);
+            } else {
+                // System 段：如果距离最近麦克风段 < 2s，认为是回声重复，跳过
+                let last_mic = *last_mic_clone.lock().unwrap();
+                if segment.timestamp_ms > last_mic && segment.timestamp_ms - last_mic < 2000 {
+                    eprintln!(
+                        "Echo suppression: skipping system segment (mic was {}ms ago)",
+                        segment.timestamp_ms - last_mic
+                    );
+                    return;
+                }
+                callback(segment);
+            }
+        };
+
         while *is_running.lock().unwrap() {
             if *tts_active.lock().unwrap() {
                 thread::sleep(Duration::from_millis(10));
@@ -187,7 +211,7 @@ impl AudioEngine {
                 elapsed_ms,
                 Source::Microphone,
                 target_sample_rate,
-                &mut callback,
+                &mut wrapped_callback,
             );
 
             Self::process_source(
@@ -197,7 +221,7 @@ impl AudioEngine {
                 elapsed_ms,
                 Source::System,
                 target_sample_rate,
-                &mut callback,
+                &mut wrapped_callback,
             );
 
             thread::sleep(Duration::from_millis(20));

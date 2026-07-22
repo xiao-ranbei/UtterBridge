@@ -15,18 +15,31 @@ body {
   overflow: hidden;
 }
 
+/* ============ 浮动窗口玻璃容器 ============ */
+/* 默认（浅色）：浅色毛玻璃 */
 .utterbridge-window {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(245, 247, 250, 0.7);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  color: rgba(15, 23, 42, 0.9);
 }
 
-.utterbridge-window.dark {
+/* 深色模式：深色毛玻璃（由 <html>.dark 触发） */
+.dark .utterbridge-window {
   background: rgba(30, 30, 30, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.9);
 }
 
+/* 收起态细条（保持深色玻璃，无论主题，因为细条只在贴边时出现） */
+.utterbridge-collapsed {
+  background: rgba(30, 30, 30, 0.9) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: rgba(255, 255, 255, 0.9) !important;
+}
+
+/* ============ 滚动条 ============ */
 .scrollbar-thin::-webkit-scrollbar {
   width: 4px;
 }
@@ -46,4 +59,60 @@ body {
 
 .dark .scrollbar-thin::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.2);
+}
+
+/* ============ 浅色模式覆盖 ============ */
+/* 当 <html> 没有 .dark 类时，将常用深色样式重映射为浅色 */
+
+/* 文本颜色：白 → 深 */
+:root:not(.dark) .text-white { color: rgba(15, 23, 42, 0.95) !important; }
+:root:not(.dark) .text-white\/90 { color: rgba(15, 23, 42, 0.9) !important; }
+:root:not(.dark) .text-white\/80 { color: rgba(15, 23, 42, 0.8) !important; }
+:root:not(.dark) .text-white\/70 { color: rgba(15, 23, 42, 0.7) !important; }
+:root:not(.dark) .text-white\/60 { color: rgba(15, 23, 42, 0.6) !important; }
+:root:not(.dark) .text-white\/50 { color: rgba(15, 23, 42, 0.5) !important; }
+:root:not(.dark) .text-white\/40 { color: rgba(15, 23, 42, 0.4) !important; }
+:root:not(.dark) .text-white\/30 { color: rgba(15, 23, 42, 0.35) !important; }
+:root:not(.dark) .text-white\/20 { color: rgba(15, 23, 42, 0.25) !important; }
+
+/* 彩色按钮保持白色文字 */
+:root:not(.dark) button[class*="bg-blue-500"],
+:root:not(.dark) button[class*="bg-red-500"],
+:root:not(.dark) button[class*="bg-green-500"] {
+  color: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* 对话框/弹窗容器背景：深灰 → 浅白 */
+:root:not(.dark) .bg-gray-900\/95 { background-color: rgba(255, 255, 255, 0.95) !important; }
+:root:not(.dark) .bg-gray-900\/90 { background-color: rgba(255, 255, 255, 0.9) !important; }
+
+/* 内部凹陷表面：黑色半透明 → 浅灰 */
+:root:not(.dark) .bg-black\/40 { background-color: rgba(15, 23, 42, 0.05) !important; }
+:root:not(.dark) .bg-black\/30 { background-color: rgba(15, 23, 42, 0.04) !important; }
+:root:not(.dark) .bg-black\/20 { background-color: rgba(15, 23, 42, 0.03) !important; }
+
+/* 模态遮罩：深黑 → 中灰 */
+:root:not(.dark) .bg-black\/80 { background-color: rgba(15, 23, 42, 0.45) !important; }
+
+/* 边框：白色半透明 → 黑色半透明 */
+:root:not(.dark) .border-white\/10 { border-color: rgba(15, 23, 42, 0.1) !important; }
+:root:not(.dark) .border-white\/5 { border-color: rgba(15, 23, 42, 0.06) !important; }
+
+/* 输入框背景 */
+:root:not(.dark) .bg-black\/40.border-white\/10 {
+  background-color: rgba(15, 23, 42, 0.04) !important;
+}
+
+/* hover 态的白色叠加 → 浅灰叠加 */
+:root:not(.dark) .hover\:bg-white\/5:hover { background-color: rgba(15, 23, 42, 0.05) !important; }
+:root:not(.dark) .hover\:bg-white\/10:hover { background-color: rgba(15, 23, 42, 0.08) !important; }
+:root:not(.dark) .hover\:bg-white\/20:hover { background-color: rgba(15, 23, 42, 0.12) !important; }
+
+/* ============ 侧边栏滑入动画 ============ */
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+.animate-slide-in-right {
+  animation: slide-in-right 0.2s ease-out;
 }

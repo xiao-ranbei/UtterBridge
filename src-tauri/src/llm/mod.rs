@@ -36,6 +36,7 @@ pub trait Analyzer: Send + Sync {
 }
 
 pub struct CloudAnalyzer {
+    provider: String,   // "cloud" 或 "ollama"
     endpoint: String,
     api_key: String,
     model: String,
@@ -43,8 +44,9 @@ pub struct CloudAnalyzer {
 }
 
 impl CloudAnalyzer {
-    pub fn new(endpoint: String, api_key: String, model: String) -> Self {
+    pub fn new(provider: String, endpoint: String, api_key: String, model: String) -> Self {
         Self {
+            provider,
             endpoint,
             api_key,
             model,
@@ -53,7 +55,19 @@ impl CloudAnalyzer {
     }
 
     pub fn is_configured(&self) -> bool {
-        !self.api_key.is_empty() && !self.endpoint.is_empty()
+        if self.endpoint.is_empty() {
+            return false;
+        }
+        // Ollama 模式不需要 API Key
+        if self.provider == "ollama" {
+            return true;
+        }
+        // 云端模式需要 API Key
+        !self.api_key.is_empty()
+    }
+
+    pub fn is_ollama(&self) -> bool {
+        self.provider == "ollama"
     }
 }
 
@@ -77,8 +91,8 @@ impl Analyzer for CloudAnalyzer {
 
         let resp = client
             .post(&url)
-            .header("Authorization", format!("Bearer {}", self.api_key))
             .header("Content-Type", "application/json")
+            .header("Authorization", format!("Bearer {}", self.api_key))
             .json(&body)
             .timeout(std::time::Duration::from_secs(self.timeout_secs))
             .send()
